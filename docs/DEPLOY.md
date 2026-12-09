@@ -196,9 +196,9 @@ clasp open           # เปิดโปรเจกต์ในเบราว
 
 เปิด Web app URL ที่คัดลอกมาในเบราว์เซอร์ ครั้งแรกจะใช้เวลาราว 20 วินาที เพราะระบบกำลังสร้างให้อัตโนมัติ
 
-- **Google Sheets** ชื่อ `L-Arts Design Request — ฐานข้อมูล` พร้อม 12 ชีต
+- **Google Sheets** ชื่อ `L-Arts Design Request — ฐานข้อมูล` พร้อม 13 ชีต
   (`Requests`, `Deliverables`, `Attachments`, `Revisions`, `Timeline`, `Users`, `Settings`, `Counters`,
-  `Replies`, `Feedback`, `Resources`, `Designers`)
+  `Replies`, `Feedback`, `FeedbackItems`, `Resources`, `Designers`)
 - **โฟลเดอร์ Drive** `Design Request System` และโฟลเดอร์ย่อย `คำขอรับบริการ (Jobs)` กับ `คลังผลงาน (Asset Library)`
 - **ทริกเกอร์เบื้องหลัง 2 ตัว** — `workerTick` ทุก 5 นาที และ `dailyReminder` ทุกวัน 08:00 น.
 - **รหัสติดตั้ง** ซึ่งระบบจะส่งไปที่อีเมล **pr@arts.tu.ac.th** ทันที
@@ -671,7 +671,7 @@ Deploy → **Manage deployments** → ไอคอนดินสอ → ตร�
 โครงการมีชุดทดสอบอัตโนมัติที่รันได้บนเครื่องโดยไม่ต้องแตะระบบจริง
 
 ```bash
-npm test          # ทั้งหมด: Apps Script 289 รายการ + Cloudflare 45 รายการ
+npm test          # ทั้งหมด: Apps Script 293 รายการ + Cloudflare 46 รายการ
 npm run test:gas  # เฉพาะ Apps Script
 npm run test:cf   # เฉพาะ Cloudflare (ต้องใช้ Node 22.5 ขึ้นไป รุ่นเก่ากว่าจะข้ามให้เอง)
 ```

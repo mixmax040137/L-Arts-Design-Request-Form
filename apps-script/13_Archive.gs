@@ -10,7 +10,7 @@
  * ไฟล์บน Drive ไม่ถูกย้าย ลิงก์ไฟล์ทั้งหมดยังเปิดได้เหมือนเดิม
  */
 
-var ARCHIVE_SHEETS = ['Requests', 'Deliverables', 'Attachments', 'Revisions', 'Timeline', 'Replies', 'Feedback'];
+var ARCHIVE_SHEETS = ['Requests', 'Deliverables', 'Attachments', 'Revisions', 'Timeline', 'Replies', 'Feedback', 'FeedbackItems'];
 
 /** เปิดสเปรดชีตเก็บถาวร (create = สร้างใหม่ถ้ายังไม่มี) */
 function archiveBook_(create) {
@@ -67,6 +67,7 @@ function archivedRequestFull_(jobId) {
     return readArchive_(name).filter(function (r) { return str_(r.jobId) === id; });
   }
   var feedback = byJob(SHEET.FEEDBACK);
+  var feedbackItems = byJob(SHEET.FEEDBACK_ITEMS);
   return {
     request: req,
     archived: true,
@@ -75,7 +76,8 @@ function archivedRequestFull_(jobId) {
     revisions: byJob(SHEET.REVISIONS).sort(function (a, b) { return int_(a.round) - int_(b.round); }),
     timeline: sortByTime_(byJob(SHEET.TIMELINE), 'at'),
     replies: sortByTime_(byJob(SHEET.REPLIES), 'createdAt'),
-    feedback: feedback.length ? feedback[0] : null
+    feedback: feedback.length ? feedback[0] : null,
+    feedbackItems: feedbackItems.length ? feedbackItems[0] : null
   };
 }
 

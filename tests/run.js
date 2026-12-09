@@ -2809,6 +2809,7 @@ group('28. ประเมินความพึงพอใจ');
 
 {
   const email = 'thitiwut@arts.tu.ac.th';
+  const FB = (n, over) => Object.assign({ ease: n, tracking: n, speed: n, quality: n }, over || {});
   function delivered(app, overrides) {
     const job = app.ctx.createRequest_(samplePayload(overrides));
     app.ctx.finalizeRequest_(job.jobId);
@@ -2819,67 +2820,142 @@ group('28. ประเมินความพึงพอใจ');
   test('ประเมินได้หลังส่งมอบเท่านั้น และต้องให้คะแนน 1-5', () => {
     const app = bootstrapApp();
     const job = app.ctx.createRequest_(samplePayload());
-    assertThrows(() => app.ctx.submitFeedback_(job.jobId, email, '', 5, ''), 'หลังจากส่งมอบ');
+    assertThrows(() => app.ctx.submitFeedback_(job.jobId, email, '', 5, '', FB(5)), 'หลังจากส่งมอบ');
     app.ctx.changeStatus_(job.jobId, 'DELIVERED', 'x', { notify: false });
-    assertThrows(() => app.ctx.submitFeedback_(job.jobId, email, '', 0, ''), '1 ถึง 5');
-    assertThrows(() => app.ctx.submitFeedback_(job.jobId, email, '', 6, ''), '1 ถึง 5');
-    assertEqual(app.ctx.submitFeedback_(job.jobId, email, '', 5, 'ดีมาก').rating, 5);
+    assertThrows(() => app.ctx.submitFeedback_(job.jobId, email, '', 0, '', FB(5)), '1 ถึง 5');
+    assertThrows(() => app.ctx.submitFeedback_(job.jobId, email, '', 6, '', FB(5)), '1 ถึง 5');
+    assertEqual(app.ctx.submitFeedback_(job.jobId, email, '', 5, 'ดีมาก', FB(5)).rating, 5);
   });
 
-  test('ประเมินซ้ำเป็นการแก้คะแนนเดิม ไม่เพิ่มแถวใหม่', () => {
+  test('ต้องให้คะแนนรายด้านครบทั้ง 4 ข้อ และบอกว่าข้อไหนยังขาด', () => {
     const app = bootstrapApp();
     const job = delivered(app);
-    app.ctx.submitFeedback_(job.jobId, email, '', 3, '');
-    const res = app.ctx.submitFeedback_(job.jobId, email, '', 4, 'แก้คะแนน');
+    assertThrows(() => app.ctx.submitFeedback_(job.jobId, email, '', 5, ''), 'ให้ครบทุกข้อ');
+    assertThrows(() => app.ctx.submitFeedback_(job.jobId, email, '', 5, '', FB(5, { speed: 0 })), 'ความรวดเร็วในการให้บริการ');
+    assertThrows(() => app.ctx.submitFeedback_(job.jobId, email, '', 5, '', FB(5, { quality: 9 })), 'คุณภาพของชิ้นงาน');
+    assertThrows(() => app.ctx.submitFeedback_(job.jobId, email, '', 5, '', 'ไม่ใช่วัตถุ'), 'ให้ครบทุกข้อ');
+    assertEqual(app.ctx.readAll_('Feedback').length, 0, 'ข้อมูลผิดต้องไม่ถูกบันทึกเลย');
+    assertEqual(app.ctx.readAll_('FeedbackItems').length, 0);
+  });
+
+  test('บันทึกคะแนนรายด้านในชีตใหม่ และคะแนนโดยรวมในชีตเดิม', () => {
+    const app = bootstrapApp();
+    const job = delivered(app);
+    const res = app.ctx.submitFeedback_(job.jobId, email, '', 4, 'ดี', { ease: 5, tracking: '4', speed: 3, quality: 5 });
+    assertEqual(res.items.tracking, 4, 'แปลงตัวเลขจากข้อความได้');
+    const fb = app.ctx.filterBy_('Feedback', 'jobId', job.jobId);
+    const it = app.ctx.filterBy_('FeedbackItems', 'jobId', job.jobId);
+    assertEqual(fb.length, 1); assertEqual(Number(fb[0].rating), 4);
+    assertEqual(it.length, 1);
+    assertEqual([it[0].ease, it[0].tracking, it[0].speed, it[0].quality].map(Number).join(','), '5,4,3,5');
+    const tl = app.ctx.getTimeline_(job.jobId).filter((t) => t.action === 'FEEDBACK');
+    assert(/โดยรวม 4\/5/.test(tl[0].detail) && /ความรวดเร็วในการให้บริการ 3/.test(tl[0].detail), tl[0].detail);
+  });
+
+  test('ประเมินซ้ำเป็นการแก้คะแนนเดิม ไม่เพิ่มแถวใหม่ทั้งสองชีต', () => {
+    const app = bootstrapApp();
+    const job = delivered(app);
+    app.ctx.submitFeedback_(job.jobId, email, '', 3, '', FB(3));
+    const res = app.ctx.submitFeedback_(job.jobId, email, '', 4, 'แก้คะแนน', FB(4, { ease: 5 }));
     assertEqual(res.updated, true);
     const rows = app.ctx.filterBy_('Feedback', 'jobId', job.jobId);
+    const items = app.ctx.filterBy_('FeedbackItems', 'jobId', job.jobId);
     assertEqual(rows.length, 1);
+    assertEqual(items.length, 1);
     assertEqual(Number(rows[0].rating), 4);
+    assertEqual(Number(items[0].ease), 5);
   });
 
-  test('คะแนนต่ำแจ้งเจ้าหน้าที่ทันที คะแนนดีไม่ต้องแจ้ง', () => {
+  test('คะแนนต่ำข้อใดข้อหนึ่งแจ้งเจ้าหน้าที่ทันที คะแนนดีไม่ต้องแจ้ง', () => {
     const app = bootstrapApp();
-    const low = (m) => /คะแนนความพึงพอใจ/.test(m.subject);
+    const low = (m) => /ผลประเมินความพึงพอใจที่ควรติดตาม/.test(m.subject);
     const good = delivered(app);
-    app.ctx.submitFeedback_(good.jobId, email, '', 5, '');
+    app.ctx.submitFeedback_(good.jobId, email, '', 5, '', FB(5));
     assertEqual(app.state.outbox.filter(low).length, 0);
     const bad = delivered(app);
-    app.ctx.submitFeedback_(bad.jobId, email, '', 2, 'ส่งช้า');
-    assertEqual(app.state.outbox.filter(low).length, 1);
+    app.ctx.submitFeedback_(bad.jobId, email, '', 2, 'ส่งช้า', FB(4));
+    assertEqual(app.state.outbox.filter(low).length, 1, 'คะแนนโดยรวมต่ำ');
+    const slow = delivered(app);
+    app.ctx.submitFeedback_(slow.jobId, email, '', 4, '', FB(5, { speed: 1 }));
+    const mails = app.state.outbox.filter(low);
+    assertEqual(mails.length, 2, 'คะแนนรายด้านต่ำก็ต้องแจ้ง');
+    assert(mails[1].htmlBody.indexOf('ความรวดเร็วในการให้บริการ') >= 0, 'อีเมลบอกว่าข้อไหนได้คะแนนต่ำ');
+    app.ctx.submitFeedback_(slow.jobId, email, '', 4, 'แก้เป็นต่ำอีกข้อ', FB(5, { speed: 2 }));
+    assertEqual(app.state.outbox.filter(low).length, 2, 'ยังต่ำอยู่เหมือนเดิม ไม่แจ้งซ้ำ');
   });
 
-  test('หน้าติดตามและหน้าเจ้าหน้าที่เห็นผลประเมิน', () => {
+  test('หน้าติดตามและหน้าเจ้าหน้าที่เห็นผลประเมินรายด้าน', () => {
     const app = bootstrapApp();
     const job = delivered(app);
-    assertEqual(app.ctx.getPublicView_(job.jobId, email, '').canRate, true);
-    app.ctx.submitFeedback_(job.jobId, email, '', 4, 'ขอบคุณครับ');
-    assertEqual(app.ctx.getPublicView_(job.jobId, email, '').feedback.rating, 4);
+    const before = app.ctx.getPublicView_(job.jobId, email, '');
+    assertEqual(before.canRate, true);
+    assertEqual(before.ratingItems.map((x) => x.key).join(','), 'ease,tracking,speed,quality,overall');
+    app.ctx.submitFeedback_(job.jobId, email, '', 4, 'ขอบคุณครับ', FB(5, { quality: 4 }));
+    const view = app.ctx.getPublicView_(job.jobId, email, '');
+    assertEqual(view.feedback.rating, 4);
+    assertEqual(view.feedback.items.length, 4);
+    assertEqual(view.feedback.items[3].label, 'คุณภาพของชิ้นงาน');
+    assertEqual(view.feedback.items[3].score, 4);
     const token = app.ctx.login_('pr@arts.tu.ac.th', 'SuperSecret123').token;
-    assertEqual(app.ctx.apiAdminGet(token, job.jobId).data.feedback.comment, 'ขอบคุณครับ');
+    const admin = app.ctx.apiAdminGet(token, job.jobId).data.feedback;
+    assertEqual(admin.comment, 'ขอบคุณครับ');
+    assertEqual(admin.items.length, 4);
   });
 
-  test('แดชบอร์ดสรุปคะแนนเฉลี่ย สัดส่วนการตอบ และความเห็นล่าสุด', () => {
+  test('ผลประเมินแบบเดิม (มีแต่คะแนนโดยรวม) ยังแสดงและนับได้', () => {
+    const app = bootstrapApp();
+    const job = delivered(app);
+    app.ctx.insert_('Feedback', { id: 'S-OLD', jobId: job.jobId, createdAt: '2026-11-30T10:00:00', updatedAt: '2026-11-30T10:00:00', rating: 5, comment: 'แบบเดิม', byEmail: email });
+    const view = app.ctx.getPublicView_(job.jobId, email, '');
+    assertEqual(view.feedback.rating, 5);
+    assertEqual(view.feedback.items.length, 0, 'ไม่มีคะแนนรายด้านก็ไม่พัง');
+    const s = app.ctx.getStats_({}).satisfaction;
+    assertEqual(s.count, 1);
+    assertEqual(s.items[0].count, 0);
+    assertEqual(s.items[0].avg, null);
+  });
+
+  test('แดชบอร์ดสรุปคะแนนเฉลี่ย S.D. รายด้าน สัดส่วนการตอบ และความเห็นล่าสุด', () => {
     const app = bootstrapApp();
     const a = delivered(app); const b = delivered(app); delivered(app);
-    app.ctx.submitFeedback_(a.jobId, email, '', 5, 'เยี่ยม');
-    app.ctx.submitFeedback_(b.jobId, email, '', 4, '');
+    app.ctx.submitFeedback_(a.jobId, email, '', 5, 'เยี่ยม', FB(5, { speed: 4 }));
+    app.ctx.submitFeedback_(b.jobId, email, '', 4, '', FB(4, { speed: 2 }));
     const s = app.ctx.getStats_({}).satisfaction;
     assertEqual(s.count, 2);
     assertEqual(s.avg, 4.5);
+    assertEqual(s.avg2, 4.5);
+    assertEqual(s.sd, 0.71, 'S.D. ของ 5 และ 4');
     assertEqual(s.responseRate, 67);
     assertEqual(s.dist.join(','), '0,0,0,1,1');
     assertEqual(s.recent.length, 1, 'แสดงเฉพาะที่มีความเห็น');
+    const speed = s.items.filter((x) => x.key === 'speed')[0];
+    assertEqual(speed.count, 2); assertEqual(speed.avg, 3); assertEqual(speed.sd, 1.41);
+    assertEqual(s.items.map((x) => x.key).join(','), 'ease,tracking,speed,quality');
   });
 
-  test('อีเมลส่งมอบชวนประเมินความพึงพอใจ และไฟล์ส่งออกมีคะแนน', () => {
+  test('อีเมลส่งมอบชวนประเมินความพึงพอใจ และไฟล์ส่งออกมีคะแนนทุกข้อ', () => {
     const app = bootstrapApp();
     const job = app.ctx.createRequest_(samplePayload());
     app.ctx.changeStatus_(job.jobId, 'DELIVERED', 'x', {});
     const mail = app.state.outbox[app.state.outbox.length - 1];
     assert(mail.htmlBody.indexOf('ประเมินความพึงพอใจ') >= 0);
-    app.ctx.submitFeedback_(job.jobId, email, '', 5, '');
+    app.ctx.submitFeedback_(job.jobId, email, '', 5, 'ดี', FB(4, { quality: 3 }));
     const out = app.ctx.exportRows_({});
-    assertEqual(out.rows[0][out.header.indexOf('คะแนนความพึงพอใจ')], 5);
+    const col = (h) => out.rows[0][out.header.indexOf(h)];
+    assertEqual(col('คะแนนความพึงพอใจโดยรวม'), 5);
+    assertEqual(col('คะแนนความสะดวกในการยื่นคำขอ'), 4);
+    assertEqual(col('คะแนนคุณภาพของชิ้นงาน'), 3);
+    assertEqual(col('ความเห็นผู้ขอ'), 'ดี');
+  });
+
+  test('ลบคำขอแล้วคะแนนรายด้านถูกลบด้วย ไม่เหลือแถวกำพร้า', () => {
+    const app = bootstrapApp();
+    const job = delivered(app);
+    app.ctx.submitFeedback_(job.jobId, email, '', 5, '', FB(5));
+    app.ctx.deleteRequest_(job.jobId, 'ผู้ดูแลระบบ');
+    assertEqual(app.ctx.filterBy_('FeedbackItems', 'jobId', job.jobId).length, 0);
+    assert(app.ctx.JOB_SHEETS.indexOf('FeedbackItems') >= 0 && app.ctx.ARCHIVE_SHEETS.indexOf('FeedbackItems') >= 0,
+      'ต้องอยู่ใน JOB_SHEETS และ ARCHIVE_SHEETS');
   });
 }
 
@@ -3000,11 +3076,11 @@ group('30. ย้ายข้อมูลเก่าไปเก็บถาว
   test('ย้ายแล้วข้อมูลทุกชีตของงานไปอยู่ในสเปรดชีตเก็บถาวร และหายจากคิวงาน', () => {
     const app = bootstrapApp();
     const old = closedJob(app, 400);
-    app.ctx.submitFeedback_(old.jobId, email, '', 5, 'เยี่ยม');
+    app.ctx.submitFeedback_(old.jobId, email, '', 5, 'เยี่ยม', { ease: 5, tracking: 5, speed: 5, quality: 5 });
     const keep = closedJob(app, 10);
     const res = app.ctx.runArchive_(dateStr(-365), 'ผู้ดูแลระบบ');
     assertEqual(res.moved, 1);
-    assert(res.sheets.Timeline > 0 && res.sheets.Deliverables > 0 && res.sheets.Feedback === 1);
+    assert(res.sheets.Timeline > 0 && res.sheets.Deliverables > 0 && res.sheets.Feedback === 1 && res.sheets.FeedbackItems === 1);
     assertEqual(app.ctx.getRequest_(old.jobId), null, 'ต้องออกจากชีตหลัก');
     assert(!!app.ctx.getRequest_(keep.jobId), 'งานใหม่ต้องอยู่ครบ');
     assertEqual(app.ctx.filterBy_('Timeline', 'jobId', old.jobId).length, 0);
@@ -3041,7 +3117,7 @@ group('30. ย้ายข้อมูลเก่าไปเก็บถาว
   test('แดชบอร์ดและคลังผลงานยังนับงานที่ย้ายไปแล้ว', () => {
     const app = bootstrapApp();
     const old = closedJob(app, 400);
-    app.ctx.submitFeedback_(old.jobId, email, '', 4, '');
+    app.ctx.submitFeedback_(old.jobId, email, '', 4, '', { ease: 4, tracking: 4, speed: 4, quality: 4 });
     closedJob(app, 10);
     const before = app.ctx.getStats_({});
     app.ctx.runArchive_(dateStr(-365), 'x');

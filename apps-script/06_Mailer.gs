@@ -320,7 +320,7 @@ function sendInfoReplyToStaffEmail_(req, reply) {
 }
 
 /** แจ้งเจ้าหน้าที่ทันทีเมื่อได้คะแนนความพึงพอใจต่ำ เพื่อให้ติดต่อกลับ */
-function sendLowRatingEmail_(req, rating, comment) {
+function sendLowRatingEmail_(req, rating, comment, items) {
   var to = staffRecipients_();
   if (to.length === 0) return false;
   var adminUrl = adminJobUrl_(req.jobId);
@@ -330,10 +330,13 @@ function sendLowRatingEmail_(req, rating, comment) {
       ['เลขที่คำขอ', '<strong>' + escapeHtml_(req.jobId) + '</strong>'],
       ['ชื่อโครงการ', escapeHtml_(req.projectName)],
       ['ผู้ประเมิน', escapeHtml_(req.requesterName) + ' (' + escapeHtml_(req.requesterEmail) + ')'],
-      ['คะแนน', '<strong style="color:#dc2626;">' + int_(rating) + ' / 5</strong>']
-    ]) +
+      ['คะแนนโดยรวม', '<strong' + (int_(rating) <= 2 ? ' style="color:#dc2626;"' : '') + '>' + int_(rating) + ' / 5</strong>']
+    ].concat(FEEDBACK_ITEMS.filter(function (it) { return items && int_(items[it.key]) > 0; }).map(function (it) {
+      var v = int_(items[it.key]);
+      return [escapeHtml_(it.label), '<strong' + (v <= 2 ? ' style="color:#dc2626;"' : '') + '>' + v + ' / 5</strong>'];
+    }))) +
     (comment ? emailNotice_('<strong>ความเห็น</strong><br>' + nl2br_(comment), '#dc2626') : '');
-  return sendMail_(to, '[' + req.jobId + '] คะแนนความพึงพอใจ ' + int_(rating) + '/5',
+  return sendMail_(to, '[' + req.jobId + '] ผลประเมินความพึงพอใจที่ควรติดตาม (โดยรวม ' + int_(rating) + '/5)',
     emailShell_('ผลประเมินที่ควรติดตาม', req.projectName, body, adminUrl ? 'เปิดคำขอนี้' : '', adminUrl));
 }
 

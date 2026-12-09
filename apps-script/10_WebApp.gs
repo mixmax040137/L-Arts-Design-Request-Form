@@ -359,7 +359,7 @@ function adminJobView_(jobId) {
     row: archived ? null : listRowView_(r, lastReply),
     edit: archived ? null : requestToPayload_(r, full.deliverables),
     replies: full.replies.map(replyView_),
-    feedback: feedbackView_(full.feedback),
+    feedback: feedbackView_(full.feedback, full.feedbackItems),
     deliverables: full.deliverables.map(function (d) {
       return {
         seq: int_(d.seq), mediaLabel: str_(d.mediaLabel), size: str_(d.size),
@@ -477,9 +477,9 @@ function apiInfoReply(jobId, email, token, answer) {
   });
 }
 
-function apiSubmitFeedback(jobId, email, token, rating, comment) {
+function apiSubmitFeedback(jobId, email, token, rating, comment, items) {
   return respond_(function () {
-    return submitFeedback_(jobId, email, token, rating, comment);
+    return submitFeedback_(jobId, email, token, rating, comment, items);
   });
 }
 
