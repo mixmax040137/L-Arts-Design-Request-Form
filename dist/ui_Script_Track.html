@@ -347,41 +347,70 @@ var Track = (function () {
   /* --------------------------------------------- ประเมินความพึงพอใจ */
 
   var RATING_TEXT = ['', 'ควรปรับปรุง', 'พอใช้', 'ดี', 'ดีมาก', 'ดีเยี่ยม'];
-  var pickedRating = 0;
+  /* คะแนนที่เลือกไว้ แยกตามข้อ (ease, tracking, speed, quality, overall) */
+  var picked = {};
+  var rateItems = [];
 
-  function starsHtml(n, interactive) {
+  function starsHtml(n, interactive, key) {
     var out = '';
     for (var i = 1; i <= 5; i++) {
       out += interactive
         ? '<button type="button" class="star' + (i <= n ? ' on' : '') + '" aria-label="' + i + ' ดาว" ' +
-          'onclick="Track.pickRating(' + i + ')"><i class="bi bi-star-fill"></i></button>'
+          'onclick="Track.pickRating(\'' + key + '\',' + i + ')"><i class="bi bi-star-fill"></i></button>'
         : '<span class="star' + (i <= n ? ' on' : '') + '"><i class="bi bi-star-fill"></i></span>';
     }
     return '<span class="stars' + (interactive ? '' : ' static') + '">' + out + '</span>';
   }
 
+  /** หัวข้อแบบประเมิน (มาจากเซิร์ฟเวอร์ ข้อสุดท้ายคือความพึงพอใจโดยรวม) */
+  function itemsOf(view) {
+    return (view.ratingItems && view.ratingItems.length) ? view.ratingItems
+      : [{ key: 'overall', label: 'ความพึงพอใจโดยรวม', hint: '' }];
+  }
+
+  function rateRow(it) {
+    var n = picked[it.key] || 0;
+    return '<div class="rate-row' + (it.key === 'overall' ? ' overall' : '') + '">' +
+      '<div class="rate-q"><div class="fw-semibold">' + App.esc(it.label) + '</div>' +
+        (it.hint ? '<div class="rate-hint">' + App.esc(it.hint) + '</div>' : '') + '</div>' +
+      '<div class="rate-a"><span id="rate-stars-' + it.key + '">' + starsHtml(n, true, it.key) + '</span>' +
+        '<span class="rate-text" id="rate-label-' + it.key + '">' + App.esc(RATING_TEXT[n]) + '</span></div>' +
+    '</div>';
+  }
+
   function feedbackBox(view) {
     if (!view.canRate && !view.feedback) return '';
     var fb = view.feedback;
+    rateItems = itemsOf(view);
     if (fb && !view.editingFeedback) {
+      var rows = (fb.items || []).map(function (it) {
+        return '<div class="d-flex justify-content-between align-items-center gap-2" style="font-size:.85rem">' +
+          '<span>' + App.esc(it.label) + '</span>' + starsHtml(it.score, false) + '</div>';
+      }).join('');
       return '<div class="card-soft p-3 p-md-4 mb-3">' +
         '<div class="fw-semibold mb-2"><i class="bi bi-emoji-smile me-2" style="color:var(--primary)"></i>' +
           'ขอบคุณสำหรับการประเมิน</div>' +
-        '<div class="d-flex align-items-center gap-2 mb-1">' + starsHtml(fb.rating, false) +
-          '<span style="font-size:.85rem">' + App.esc(fb.ratingLabel) + '</span></div>' +
+        (rows ? '<div class="d-grid gap-1 mb-2">' + rows + '</div>' : '') +
+        '<div class="d-flex justify-content-between align-items-center gap-2 mb-1">' +
+          '<span class="fw-semibold" style="font-size:.88rem">ความพึงพอใจโดยรวม</span>' +
+          '<span class="d-flex align-items-center gap-2">' + starsHtml(fb.rating, false) +
+          '<span style="font-size:.85rem">' + App.esc(fb.ratingLabel) + '</span></span></div>' +
         (fb.comment ? '<div style="font-size:.85rem;color:var(--text-light)">' + App.nl2br(fb.comment) + '</div>' : '') +
         (view.canRate ? '<button type="button" class="btn btn-link btn-sm p-0 mt-2" onclick="Track.editRating()">' +
           'แก้ไขผลประเมิน</button>' : '') +
       '</div>';
     }
-    pickedRating = fb ? fb.rating : 0;
+    picked = {};
+    if (fb) {
+      (fb.items || []).forEach(function (it) { picked[it.key] = it.score; });
+      picked.overall = fb.rating;
+    }
     return '<div class="card-soft p-3 p-md-4 mb-3" style="border-color:#fde68a;background:#fffdf5" id="rate-box">' +
       '<div class="fw-semibold mb-1"><i class="bi bi-star me-2" style="color:#f59e0b"></i>' +
         'ประเมินความพึงพอใจต่องานบริการ</div>' +
-      '<div style="font-size:.85rem;color:var(--text-light)" class="mb-2">ใช้เวลาไม่ถึง 1 นาที ' +
-        'ความเห็นของท่านช่วยให้เราพัฒนางานบริการได้ตรงความต้องการ</div>' +
-      '<div class="d-flex align-items-center gap-2 mb-2"><span id="rate-stars">' + starsHtml(pickedRating, true) + '</span>' +
-        '<span id="rate-label" style="font-size:.88rem;font-weight:500">' + App.esc(RATING_TEXT[pickedRating]) + '</span></div>' +
+      '<div style="font-size:.85rem;color:var(--text-light)" class="mb-2">' + rateItems.length + ' ข้อ ใช้เวลาไม่ถึง 1 นาที ' +
+        'กดดาวให้ครบทุกข้อ (1 = ควรปรับปรุง, 5 = ดีเยี่ยม) ความเห็นของท่านช่วยให้เราพัฒนางานบริการได้ตรงความต้องการ</div>' +
+      '<div class="rate-list mb-2">' + rateItems.map(rateRow).join('') + '</div>' +
       '<textarea class="form-control mb-2" id="rate-comment" rows="2" maxlength="1000" ' +
         'placeholder="ข้อเสนอแนะเพิ่มเติม (ถ้ามี)">' + App.esc(fb ? fb.comment : '') + '</textarea>' +
       '<button type="button" class="btn btn-brand btn-sm" id="rate-send" onclick="Track.sendRating()">' +
@@ -389,10 +418,10 @@ var Track = (function () {
     '</div>';
   }
 
-  function pickRating(n) {
-    pickedRating = n;
-    document.getElementById('rate-stars').innerHTML = starsHtml(n, true);
-    document.getElementById('rate-label').textContent = RATING_TEXT[n];
+  function pickRating(key, n) {
+    picked[key] = n;
+    document.getElementById('rate-stars-' + key).innerHTML = starsHtml(n, true, key);
+    document.getElementById('rate-label-' + key).textContent = RATING_TEXT[n];
   }
 
   function editRating() {
@@ -404,11 +433,19 @@ var Track = (function () {
   }
 
   function sendRating() {
-    if (!pickedRating) { App.toast('กรุณาเลือกจำนวนดาว 1 ถึง 5', 'err'); return; }
+    var missing = rateItems.filter(function (it) { return !picked[it.key]; });
+    if (missing.length) {
+      App.toast('กรุณากดดาวให้ครบทุกข้อ ยังขาด: ' + missing.map(function (it) { return it.label; }).join(', '), 'err');
+      var first = document.getElementById('rate-stars-' + missing[0].key);
+      if (first) first.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+    var items = {};
+    rateItems.forEach(function (it) { if (it.key !== 'overall') items[it.key] = picked[it.key]; });
     var comment = document.getElementById('rate-comment').value.trim();
     document.getElementById('rate-send').disabled = true;
     App.loading(true, 'กำลังส่งผลประเมิน...');
-    App.api('apiSubmitFeedback', [auth.jobId, auth.email, auth.token, pickedRating, comment]).then(function () {
+    App.api('apiSubmitFeedback', [auth.jobId, auth.email, auth.token, picked.overall, comment, items]).then(function () {
       App.loading(false);
       App.toast('ขอบคุณสำหรับการประเมินครับ', 'ok');
       refresh();

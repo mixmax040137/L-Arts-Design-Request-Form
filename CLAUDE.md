@@ -17,7 +17,7 @@
 ## คำสั่งที่ใช้บ่อย
 
 ```bash
-npm test            # Apps Script 289 + Cloudflare 45 รายการ ต้องผ่านทั้งหมดก่อน commit เสมอ (สร้าง dist/ ให้ด้วย)
+npm test            # Apps Script 293 + Cloudflare 46 รายการ ต้องผ่านทั้งหมดก่อน commit เสมอ (สร้าง dist/ ให้ด้วย)
 npm run test:cf     # เฉพาะ Cloudflare (ต้องใช้ Node 22.5+ เพราะใช้ node:sqlite รุ่นเก่ากว่าจะข้ามเอง)
 ./setup.sh          # ติดตั้ง Apps Script ครั้งแรก (Windows ใช้ .\setup.ps1)
 ./deploy.sh         # ทดสอบ อัปโหลด Apps Script และออกเวอร์ชันใหม่ทับ deployment เดิม
@@ -42,7 +42,7 @@ npm run deploy:cf   # ทดสอบ แล้วอัปโหลดขึ้
 - **แก้โครงสร้างคอลัมน์ต้องแก้ที่ `COLUMNS` ใน `00_Config.gs` เท่านั้น** แล้วรัน `setupSystem()` ใหม่
   ระบบที่ใช้งานจริงมีข้อมูลแล้ว การเพิ่มคอลัมน์ในชีตเดิมจะทำให้ `ensureSheet_` หยุดทำงาน จึงห้ามทำ
   ข้อมูลใหม่ให้เก็บใน **ชีตใหม่** แทน (`sheet_()` สร้างชีตพร้อมหัวตารางให้เองเมื่อใช้ครั้งแรก)
-  เช่น `Replies` `Feedback` `Resources` `Designers` หรือคำนวณจาก Timeline เช่น `draftApproval_`
+  เช่น `Replies` `Feedback` `FeedbackItems` `Resources` `Designers` หรือคำนวณจาก Timeline เช่น `draftApproval_`
   ชีตใหม่ที่ผูกกับคำขอต้องเพิ่มใน `JOB_SHEETS` และ `ARCHIVE_SHEETS` ด้วย ไม่เช่นนั้นลบคำขอหรือย้ายข้อมูลแล้วจะเหลือแถวกำพร้า
 - **ห้ามเรียก `deleteRow`/`deleteRows` ตรง ๆ** ให้ใช้ `deleteDataRows_()`
   Google Sheets ไม่ยอมลบแถวที่ไม่ได้ตรึงจนหมด (เกิดเมื่อชีตยาวเกิน 1,000 แถว) ตัวจำลองบังคับข้อนี้ไว้แล้ว

@@ -11,7 +11,7 @@ var APP = {
   SHORT_NAME: 'L-Arts Design Request',
   ORG: 'ฝ่ายสื่อสารองค์กร คณะศิลปศาสตร์ มหาวิทยาลัยธรรมศาสตร์',
   ORG_SHORT: 'คณะศิลปศาสตร์ มธ.',
-  VERSION: '1.1.2',
+  VERSION: '1.2.0',
   TIMEZONE: 'Asia/Bangkok',
   ROOT_FOLDER_NAME: 'Design Request System'
 };
@@ -44,7 +44,8 @@ var SHEET = {
   SETTINGS: 'Settings',
   COUNTERS: 'Counters',
   REPLIES: 'Replies',       // ผู้ขอตอบ "รอข้อมูลเพิ่มเติม" ผ่านระบบ
-  FEEDBACK: 'Feedback',     // แบบประเมินความพึงพอใจหลังส่งมอบ
+  FEEDBACK: 'Feedback',     // แบบประเมินความพึงพอใจหลังส่งมอบ (คะแนนโดยรวมและความเห็น)
+  FEEDBACK_ITEMS: 'FeedbackItems', // คะแนนรายด้าน 4 ข้อ (ชีตใหม่ เพราะห้ามเพิ่มคอลัมน์ในชีตเดิม)
   RESOURCES: 'Resources',   // คลังไฟล์ CI ให้ดาวน์โหลดเอง
   DESIGNERS: 'Designers'    // รายชื่อผู้ออกแบบที่ผู้ขอเลือกได้
 };
@@ -57,7 +58,20 @@ var DESIGNER_COLORS = ['#2563eb', '#db2777', '#059669', '#9333ea', '#ea580c', '#
 var UNASSIGNED_COLOR = '#94a3b8';
 
 /** ชีตที่เก็บข้อมูลของคำขอแต่ละใบ (ใช้ตอนลบคำขอ ล้างข้อมูล และย้ายข้อมูลเก่าไปเก็บถาวร) */
-var JOB_SHEETS = ['Deliverables', 'Attachments', 'Revisions', 'Timeline', 'Replies', 'Feedback'];
+var JOB_SHEETS = ['Deliverables', 'Attachments', 'Revisions', 'Timeline', 'Replies', 'Feedback', 'FeedbackItems'];
+
+/**
+ * แบบประเมินความพึงพอใจรายด้าน (1-5 ดาว) ผู้ขอต้องให้คะแนนครบทุกข้อพร้อมคะแนนโดยรวม
+ * แต่ละข้อตอบปัญหาของกระบวนการเดิม: ข้อมูลไม่ครบ ติดตามงานไม่ได้ ระบุวันใช้งานไม่ได้ และคุณภาพชิ้นงาน
+ * key เป็นชื่อคอลัมน์ในชีต FeedbackItems ห้ามเปลี่ยน key ของข้อที่มีข้อมูลแล้ว (แก้ label ได้)
+ */
+var FEEDBACK_ITEMS = [
+  { key: 'ease',     label: 'ความสะดวกในการยื่นคำขอ',        hint: 'แบบฟอร์มเข้าใจง่าย กรอกครบได้ในครั้งเดียว' },
+  { key: 'tracking', label: 'ความสะดวกในการติดตามสถานะงาน', hint: 'ทราบความคืบหน้าได้เองโดยไม่ต้องสอบถาม' },
+  { key: 'speed',    label: 'ความรวดเร็วในการให้บริการ',     hint: 'ได้ร่างและได้ชิ้นงานทันวันที่ต้องการใช้' },
+  { key: 'quality',  label: 'คุณภาพของชิ้นงาน',             hint: 'สวยงาม และตรงตามที่ต้องการ' }
+];
+var FEEDBACK_OVERALL_LABEL = 'ความพึงพอใจโดยรวม';
 
 /** หมวดของไฟล์ในคลังไฟล์ CI */
 var RESOURCE_CATEGORIES = [
@@ -267,6 +281,7 @@ var COLUMNS = {
   Counters:   ['name', 'value'],
   Replies:    ['id', 'jobId', 'createdAt', 'byName', 'byEmail', 'question', 'answer', 'fileCount', 'returnedTo'],
   Feedback:   ['id', 'jobId', 'createdAt', 'updatedAt', 'rating', 'comment', 'byEmail'],
+  FeedbackItems: ['id', 'jobId', 'createdAt', 'updatedAt', 'ease', 'tracking', 'speed', 'quality'],
   Resources:  ['id', 'title', 'description', 'category', 'kind', 'url', 'fileId', 'fileName', 'mimeType',
     'sizeBytes', 'active', 'sortOrder', 'createdAt', 'createdBy', 'updatedAt'],
   Designers:  ['id', 'name', 'shortName', 'specialty', 'color', 'email', 'capacity', 'accepting', 'active',

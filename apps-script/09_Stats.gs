@@ -184,6 +184,22 @@ function satisfactionStats_(rows, deliveredCount) {
     sum += score;
   }
   var count = dist[0] + dist[1] + dist[2] + dist[3] + dist[4];
+  var sq = 0;
+  for (var d = 0; d < 5; d++) sq += dist[d] * Math.pow((d + 1) - (count > 0 ? sum / count : 0), 2);
+
+  // คะแนนรายด้าน (เฉพาะงานที่ประเมินหลังเปิดใช้แบบประเมินรายด้าน)
+  var itemRows = readAll_(SHEET.FEEDBACK_ITEMS).concat(readArchive_(SHEET.FEEDBACK_ITEMS)).filter(function (f) {
+    return !!byJob[str_(f.jobId)];
+  });
+  var items = FEEDBACK_ITEMS.map(function (it) {
+    var vals = [];
+    for (var k = 0; k < itemRows.length; k++) {
+      var v = int_(itemRows[k][it.key]);
+      if (v >= 1 && v <= 5) vals.push(v);
+    }
+    return { key: it.key, label: it.label, count: vals.length, avg: meanOf_(vals), sd: sdOf_(vals) };
+  });
+
   var recent = sortByTime_(all.filter(function (f) { return !!str_(f.comment); }), 'updatedAt')
     .reverse().slice(0, 6).map(function (f) {
       var r = byJob[str_(f.jobId)];
@@ -195,10 +211,33 @@ function satisfactionStats_(rows, deliveredCount) {
   return {
     count: count,
     avg: count > 0 ? Math.round((sum / count) * 10) / 10 : null,
+    avg2: count > 0 ? Math.round((sum / count) * 100) / 100 : null,
+    sd: count > 1 ? Math.round(Math.sqrt(sq / (count - 1)) * 100) / 100 : null,
+    overallLabel: FEEDBACK_OVERALL_LABEL,
+    items: items,
     responseRate: deliveredCount > 0 ? Math.round((count / deliveredCount) * 100) : null,
     dist: dist,
     recent: recent
   };
+}
+
+/** ค่าเฉลี่ยทศนิยม 2 ตำแหน่ง (ไม่มีข้อมูลคืน null) */
+function meanOf_(vals) {
+  if (!vals.length) return null;
+  var s = 0;
+  for (var i = 0; i < vals.length; i++) s += vals[i];
+  return Math.round((s / vals.length) * 100) / 100;
+}
+
+/** ส่วนเบี่ยงเบนมาตรฐานของกลุ่มตัวอย่าง (n - 1) ทศนิยม 2 ตำแหน่ง */
+function sdOf_(vals) {
+  if (vals.length < 2) return null;
+  var m = 0;
+  for (var i = 0; i < vals.length; i++) m += vals[i];
+  m = m / vals.length;
+  var sq = 0;
+  for (var j = 0; j < vals.length; j++) sq += Math.pow(vals[j] - m, 2);
+  return Math.round(Math.sqrt(sq / (vals.length - 1)) * 100) / 100;
 }
 
 /** ข้อมูลสำหรับส่งออกเป็น CSV (รายงานประจำปี) */
@@ -213,16 +252,25 @@ function exportRows_(filter) {
   }
   var header = ['เลขที่คำขอ', 'วันที่ยื่น', 'สถานะ', 'ความเร่งด่วน', 'ผู้ขอรับบริการ', 'อีเมล',
     'โทรศัพท์', 'หน่วยงาน', 'ชื่อโครงการ', 'ชิ้นงาน', 'กำหนดใช้งาน', 'วันที่ส่งมอบ',
-    'ระยะเวลาดำเนินการ (วัน)', 'ผู้รับผิดชอบ', 'รอบแก้ไข', 'คะแนนความพึงพอใจ', 'ความเห็นผู้ขอ'];
+    'ระยะเวลาดำเนินการ (วัน)', 'ผู้รับผิดชอบ', 'รอบแก้ไข', 'คะแนน' + FEEDBACK_OVERALL_LABEL]
+    .concat(FEEDBACK_ITEMS.map(function (it) { return 'คะแนน' + it.label; }))
+    .concat(['ความเห็นผู้ขอ']);
   var feedback = {};
   var fb = readAll_(SHEET.FEEDBACK);
   for (var f = 0; f < fb.length; f++) feedback[str_(fb[f].jobId)] = fb[f];
+  var itemsByJob = {};
+  var fi = readAll_(SHEET.FEEDBACK_ITEMS);
+  for (var g = 0; g < fi.length; g++) itemsByJob[str_(fi[g].jobId)] = fi[g];
   var body = rows.map(function (r) {
     var rating = feedback[str_(r.jobId)];
     return [r.jobId, r.createdAt, r.statusLabel, r.priorityLabel, r.requesterName, r.requesterEmail,
       r.requesterPhone, r.department, r.projectName, media[str_(r.jobId)] || '', r.dueDate,
       r.deliveredAt, r.leadTimeDays, r.assignedTo, r.revisionCount + '/' + r.revisionLimit,
-      rating ? int_(rating.rating) : '', rating ? str_(rating.comment) : ''];
+      rating ? int_(rating.rating) : ''].concat(FEEDBACK_ITEMS.map(function (it) {
+        var row = itemsByJob[str_(r.jobId)];
+        var v = row ? int_(row[it.key]) : 0;
+        return v >= 1 && v <= 5 ? v : '';
+      })).concat([rating ? str_(rating.comment) : '']);
   });
   return { header: header, rows: body };
 }

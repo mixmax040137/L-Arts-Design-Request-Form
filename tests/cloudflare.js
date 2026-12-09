@@ -369,6 +369,26 @@ test('ล็อกอิน เปลี่ยนสถานะ มอบหม
   await assertSame(cf, 'หลังเจ้าหน้าที่ทำงาน');
 });
 
+test('ผู้ขอประเมินความพึงพอใจ 5 ข้อบน Cloudflare: ชีต FeedbackItems ไปถึงสำรอง และคะแนนต่ำแจ้งเจ้าหน้าที่', async () => {
+  const { cf, gas, j1 } = await paired();
+  const t = (await cf.api('apiLogin', 'pr@arts.tu.ac.th', 'SuperSecret123')).data.token;
+  eq((await cf.api('apiAdminChangeStatus', t, j1.jobId, 'DELIVERED', { notify: false })).ok, true);
+  const miss = await cf.api('apiSubmitFeedback', j1.jobId, 'sukanya@arts.tu.ac.th', '', 5, '', { ease: 5 });
+  eq(miss.ok, false, 'ให้คะแนนไม่ครบต้องถูกปฏิเสธ');
+  const r = await cf.api('apiSubmitFeedback', j1.jobId, 'sukanya@arts.tu.ac.th', '', 4, 'ส่งช้าไปนิด',
+    { ease: 5, tracking: 5, speed: 2, quality: 4 });
+  eq(r.ok, true, r.error);
+  await cf.obj.deliver();
+  const row = gas.ctx.findBy_('FeedbackItems', 'jobId', j1.jobId);
+  assert(row, 'ชีตสำรองมีคะแนนรายด้าน');
+  eq(Number(row.speed), 2);
+  assert(gas.state.outbox.some((m) => /ผลประเมินความพึงพอใจที่ควรติดตาม/.test(m.subject)), 'คะแนนรายด้านต่ำแจ้งเจ้าหน้าที่');
+  const stats = await cf.api('apiAdminStats', t, {});
+  eq(stats.ok, true, stats.error);
+  eq(stats.data.satisfaction.items.filter((x) => x.key === 'speed')[0].avg, 2);
+  await assertSame(cf, 'หลังผู้ขอประเมินความพึงพอใจ');
+});
+
 test('อัปโหลดไฟล์ส่งมอบ: แชร์ไฟล์ให้เปิดผ่านลิงก์ และส่งมอบงานได้', async () => {
   const { cf, gas, j1 } = await paired();
   const t = (await cf.api('apiLogin', 'pr@arts.tu.ac.th', 'SuperSecret123')).data.token;

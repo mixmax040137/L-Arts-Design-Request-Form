@@ -299,7 +299,8 @@ function getRequestFull_(jobId) {
       .sort(function (a, b) { return int_(a.round) - int_(b.round); }),
     timeline: getTimeline_(req.jobId),
     replies: sortByTime_(filterBy_(SHEET.REPLIES, 'jobId', req.jobId), 'createdAt'),
-    feedback: findBy_(SHEET.FEEDBACK, 'jobId', req.jobId)
+    feedback: findBy_(SHEET.FEEDBACK, 'jobId', req.jobId),
+    feedbackItems: findBy_(SHEET.FEEDBACK_ITEMS, 'jobId', req.jobId)
   };
 }
 
@@ -639,8 +640,9 @@ function getPublicView_(jobId, email, token) {
     infoRequest: infoNeeded ? infoQuestion_(full.timeline) : null,
     canReply: infoNeeded,
     replyMaxFiles: getSettingInt_('maxFiles', 8),
-    feedback: feedbackView_(full.feedback),
+    feedback: feedbackView_(full.feedback, full.feedbackItems),
     canRate: live && st === STATUS.DELIVERED.key,
+    ratingItems: feedbackItemDefs_(),
     deliverables: deliverables,
     revisions: revisions,
     finalFiles: files,
@@ -958,6 +960,7 @@ function deleteRequest_(jobId, actor) {
     summary.timeline = removeWhere_(SHEET.TIMELINE, 'jobId', id);
     summary.replies = removeWhere_(SHEET.REPLIES, 'jobId', id);
     summary.feedback = removeWhere_(SHEET.FEEDBACK, 'jobId', id);
+    summary.feedbackItems = removeWhere_(SHEET.FEEDBACK_ITEMS, 'jobId', id);
     remove_(SHEET.REQUESTS, req._row);
 
     // เก็บร่องรอยไว้ตรวจสอบย้อนหลังว่าใครลบอะไรเมื่อไหร่
@@ -992,6 +995,7 @@ function resetAllRequests_(actor) {
       timeline: clearSheetRows_(SHEET.TIMELINE),
       replies: clearSheetRows_(SHEET.REPLIES),
       feedback: clearSheetRows_(SHEET.FEEDBACK),
+      feedbackItems: clearSheetRows_(SHEET.FEEDBACK_ITEMS),
       counters: clearSheetRows_(SHEET.COUNTERS),
       foldersTrashed: trashed
     };

@@ -526,9 +526,14 @@ var Admin = (function () {
       '<div class="col-lg-5">' +
         (data.feedback ? '<div class="card-soft p-3 p-md-4 mb-3" style="border-color:#fde68a">' +
           '<div class="fw-semibold mb-2"><i class="bi bi-star me-2" style="color:#f59e0b"></i>ผลประเมินความพึงพอใจ</div>' +
-          '<div class="d-flex align-items-center gap-2">' + starsHtml(data.feedback.rating) +
+          '<div class="d-flex align-items-center gap-2"><span style="font-size:.84rem">โดยรวม</span>' + starsHtml(data.feedback.rating) +
             '<strong>' + data.feedback.rating + '/5</strong><span class="row-sub mt-0">' +
             App.esc(data.feedback.ratingLabel) + '</span></div>' +
+          ((data.feedback.items || []).length ? '<div class="d-grid gap-1 mt-2" style="font-size:.84rem">' +
+            data.feedback.items.map(function (it) {
+              return '<div class="d-flex justify-content-between align-items-center gap-2"><span>' + App.esc(it.label) +
+                '</span><span class="d-flex align-items-center gap-1">' + starsHtml(it.score) + '<strong>' + it.score + '</strong></span></div>';
+            }).join('') + '</div>' : '') +
           (data.feedback.comment ? '<div class="mt-2" style="font-size:.85rem">' + App.nl2br(data.feedback.comment) + '</div>' : '') +
           '<div class="row-sub">' + App.thaiDate(data.feedback.updatedAt || data.feedback.createdAt, true) + '</div>' +
         '</div>' : '') +
@@ -1789,14 +1794,31 @@ var Admin = (function () {
           App.esc(c.jobId) + '</a> <span class="row-sub d-inline">' + App.esc(c.projectName) + '</span></div>' +
           '<div>' + App.nl2br(c.comment) + '</div></div>';
       }).join('');
+    // ระดับความพึงพอใจตามเกณฑ์ค่าเฉลี่ย 5 ระดับ (Best, 1977)
+    function level(avg) {
+      if (avg === null || avg === undefined) return '';
+      return avg >= 4.51 ? 'มากที่สุด' : avg >= 3.51 ? 'มาก' : avg >= 2.51 ? 'ปานกลาง' : avg >= 1.51 ? 'น้อย' : 'น้อยที่สุด';
+    }
+    function fmt(v) { return v === null || v === undefined ? '-' : Number(v).toFixed(2); }
+    var items = (f.items || []).map(function (it) {
+      return '<div class="bar-row"><div class="name" style="width:190px;white-space:normal">' + App.esc(it.label) + '</div>' +
+        '<div class="track"><div class="fill" style="width:' + (it.avg === null ? 0 : it.avg / 5 * 100) + '%"></div></div>' +
+        '<div class="val" style="width:150px;text-align:right">' + fmt(it.avg) +
+          (it.sd === null ? '' : ' <span class="row-sub d-inline">S.D. ' + fmt(it.sd) + '</span>') +
+          '<div class="row-sub mt-0">' + (it.count ? level(it.avg) + ' &middot; ' + it.count + ' ผลประเมิน' : 'ยังไม่มีผลประเมิน') + '</div></div></div>';
+    }).join('');
     return '<div class="row g-3 mb-3">' +
       '<div class="col-lg-4"><div class="card-soft p-3 p-md-4 h-100">' +
-        '<div class="fw-semibold mb-2"><i class="bi bi-star me-2" style="color:#f59e0b"></i>ความพึงพอใจของผู้ขอ</div>' +
-        '<div style="font-size:2rem;font-weight:700;color:#f59e0b">' + (f.avg === null ? '-' : f.avg + ' / 5') + '</div>' +
-        '<div class="row-sub mt-0 mb-2">จาก ' + f.count + ' ผลประเมิน' +
+        '<div class="fw-semibold mb-2"><i class="bi bi-star me-2" style="color:#f59e0b"></i>' + App.esc(f.overallLabel || 'ความพึงพอใจของผู้ขอ') + '</div>' +
+        '<div style="font-size:2rem;font-weight:700;color:#f59e0b">' + (f.avg2 === null || f.avg2 === undefined ? (f.avg === null ? '-' : f.avg + ' / 5') : fmt(f.avg2) + ' / 5') + '</div>' +
+        '<div class="row-sub mt-0 mb-2">' + (f.avg === null ? '' : 'ระดับ' + level(f.avg2 === undefined ? f.avg : f.avg2) + ' &middot; ') +
+          (f.sd === null || f.sd === undefined ? '' : 'S.D. ' + fmt(f.sd) + ' &middot; ') + 'จาก ' + f.count + ' ผลประเมิน' +
           (f.responseRate === null ? '' : ' &middot; ตอบแบบประเมิน ' + f.responseRate + '% ของงานที่ส่งมอบ') + '</div>' +
         dist + '</div></div>' +
       '<div class="col-lg-8"><div class="card-soft p-3 p-md-4 h-100">' +
+        '<div class="fw-semibold mb-3"><i class="bi bi-list-stars me-2" style="color:#f59e0b"></i>ความพึงพอใจรายด้าน (ค่าเฉลี่ยจาก 5 ดาว)</div>' +
+        (items || '<div class="row-sub">ยังไม่มีผลประเมิน</div>') + '</div></div>' +
+      '<div class="col-12"><div class="card-soft p-3 p-md-4">' +
         '<div class="fw-semibold mb-3"><i class="bi bi-chat-quote me-2" style="color:var(--primary)"></i>ความเห็นล่าสุด</div>' +
         recent + '</div></div>' +
     '</div>';

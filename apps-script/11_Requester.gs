@@ -140,26 +140,72 @@ function replyView_(r) {
 
 var RATING_LABELS = ['', 'ควรปรับปรุง', 'พอใช้', 'ดี', 'ดีมาก', 'ดีเยี่ยม'];
 
-function feedbackView_(f) {
+/** หัวข้อแบบประเมินรายด้านสำหรับหน้าเว็บ (ไม่มีข้อมูลลับ) */
+function feedbackItemDefs_() {
+  return FEEDBACK_ITEMS.map(function (it) { return { key: it.key, label: it.label, hint: it.hint }; })
+    .concat([{ key: 'overall', label: FEEDBACK_OVERALL_LABEL, hint: 'ความพึงพอใจต่อการให้บริการครั้งนี้ในภาพรวม' }]);
+}
+
+/** คะแนนรายด้านของงานหนึ่งใบ (ผลประเมินเดิมก่อนมีแบบรายด้านจะได้รายการว่าง) */
+function feedbackItemsView_(row) {
+  if (!row) return [];
+  return FEEDBACK_ITEMS.map(function (it) {
+    return { key: it.key, label: it.label, score: int_(row[it.key]) };
+  }).filter(function (it) { return it.score >= 1 && it.score <= 5; });
+}
+
+function feedbackView_(f, itemsRow) {
   if (!f) return null;
   var rating = int_(f.rating);
   return {
     rating: rating,
     ratingLabel: RATING_LABELS[rating] || '',
+    items: feedbackItemsView_(itemsRow),
     comment: str_(f.comment),
     createdAt: str_(f.createdAt),
     updatedAt: str_(f.updatedAt)
   };
 }
 
+/** ตรวจคะแนนรายด้าน: ต้องครบทุกข้อและอยู่ระหว่าง 1-5 */
+function parseFeedbackItems_(items) {
+  var src = (items && typeof items === 'object') ? items : {};
+  var out = {};
+  var missing = [];
+  for (var i = 0; i < FEEDBACK_ITEMS.length; i++) {
+    var key = FEEDBACK_ITEMS[i].key;
+    var score = int_(src[key], 0);
+    if (score < 1 || score > 5) missing.push(FEEDBACK_ITEMS[i].label);
+    else out[key] = score;
+  }
+  if (missing.length) {
+    throw appError_('กรุณาให้คะแนน 1 ถึง 5 ดาวให้ครบทุกข้อ ข้อที่ยังไม่ได้ให้คะแนน: ' + missing.join(', '));
+  }
+  return out;
+}
+
+/** คะแนนต่ำสุดของผลประเมินหนึ่งใบ (คะแนนโดยรวมและรายด้าน) ใช้ตัดสินว่าต้องแจ้งเจ้าหน้าที่หรือไม่ */
+function lowestScore_(overall, itemsRow) {
+  var low = int_(overall);
+  if (itemsRow) {
+    for (var i = 0; i < FEEDBACK_ITEMS.length; i++) {
+      var v = int_(itemsRow[FEEDBACK_ITEMS[i].key]);
+      if (v >= 1 && v <= 5 && (low < 1 || v < low)) low = v;
+    }
+  }
+  return low;
+}
+
 /**
- * ผู้ขอประเมินความพึงพอใจหลังส่งมอบ (1-5) แก้คะแนนภายหลังได้ เก็บงานละหนึ่งแถว
- * คะแนน 1-2 แจ้งเจ้าหน้าที่ทันที เพื่อให้ติดต่อกลับได้เร็ว
+ * ผู้ขอประเมินความพึงพอใจหลังส่งมอบ: คะแนนรายด้าน 4 ข้อ และคะแนนโดยรวม (1-5 ดาวทุกข้อ)
+ * แก้คะแนนภายหลังได้ เก็บงานละหนึ่งแถวทั้งในชีต Feedback (โดยรวม + ความเห็น) และ FeedbackItems (รายด้าน)
+ * ถ้ามีข้อใดได้ 1-2 ดาว แจ้งเจ้าหน้าที่ทันที เพื่อให้ติดต่อกลับได้เร็ว
  */
-function submitFeedback_(jobId, email, token, rating, comment) {
+function submitFeedback_(jobId, email, token, rating, comment, items) {
   var id = str_(jobId).toUpperCase();
   var score = int_(rating, 0);
-  if (score < 1 || score > 5) throw appError_('กรุณาเลือกคะแนน 1 ถึง 5 ดาว');
+  if (score < 1 || score > 5) throw appError_('กรุณาเลือกคะแนน' + FEEDBACK_OVERALL_LABEL + ' 1 ถึง 5 ดาว');
+  var scores = parseFeedbackItems_(items);
   var text = truncate_(comment, 1000);
 
   var result = withLock_(function () {
@@ -167,28 +213,45 @@ function submitFeedback_(jobId, email, token, rating, comment) {
     if (str_(req.status) !== STATUS.DELIVERED.key) {
       throw appError_('ประเมินความพึงพอใจได้หลังจากส่งมอบชิ้นงานแล้วเท่านั้น');
     }
+    var now = nowIso_();
     var existing = findBy_(SHEET.FEEDBACK, 'jobId', id);
-    var previous = existing ? int_(existing.rating) : 0;
+    var existingItems = findBy_(SHEET.FEEDBACK_ITEMS, 'jobId', id);
+    var previous = existing ? lowestScore_(existing.rating, existingItems) : 0;
     if (existing) {
-      update_(SHEET.FEEDBACK, existing._row, { rating: score, comment: text, updatedAt: nowIso_() });
+      update_(SHEET.FEEDBACK, existing._row, { rating: score, comment: text, updatedAt: now });
     } else {
       insert_(SHEET.FEEDBACK, {
-        id: newId_('S'), jobId: id, createdAt: nowIso_(), updatedAt: nowIso_(),
+        id: newId_('S'), jobId: id, createdAt: now, updatedAt: now,
         rating: score, comment: text, byEmail: str_(req.requesterEmail)
       });
     }
+    var itemPatch = { updatedAt: now };
+    for (var k in scores) if (Object.prototype.hasOwnProperty.call(scores, k)) itemPatch[k] = scores[k];
+    if (existingItems) {
+      update_(SHEET.FEEDBACK_ITEMS, existingItems._row, itemPatch);
+    } else {
+      itemPatch.id = newId_('F');
+      itemPatch.jobId = id;
+      itemPatch.createdAt = now;
+      insert_(SHEET.FEEDBACK_ITEMS, itemPatch);
+    }
+    var detail = FEEDBACK_ITEMS.map(function (it) { return it.label + ' ' + scores[it.key]; }).join(' · ');
     logTimeline_(id, req.requesterName, 'FEEDBACK', '', '',
-      (existing ? 'ผู้ขอแก้ไขผลประเมินเป็น ' : 'ผู้ขอประเมินความพึงพอใจ ') + score + '/5' +
+      (existing ? 'ผู้ขอแก้ไขผลประเมินเป็น ' : 'ผู้ขอประเมินความพึงพอใจ ') + 'โดยรวม ' + score + '/5 (' + detail + ')' +
       (text ? ': ' + truncate_(text, 200) : ''));
-    return { jobId: id, rating: score, updated: !!existing, alert: score <= 2 && (previous === 0 || previous > 2) };
+    var lowest = lowestScore_(score, scores);
+    return {
+      jobId: id, rating: score, items: scores, updated: !!existing,
+      alert: lowest <= 2 && (previous === 0 || previous > 2)
+    };
   });
 
   if (result.alert) {
     try {
-      sendLowRatingEmail_(getRequest_(id), score, text);
+      sendLowRatingEmail_(getRequest_(id), score, text, result.items);
     } catch (err) {
       logTimeline_(id, 'system', 'EMAIL_ERROR', '', '', 'แจ้งเจ้าหน้าที่เรื่องผลประเมินไม่สำเร็จ: ' + err.message);
     }
   }
-  return { jobId: id, rating: result.rating, updated: result.updated };
+  return { jobId: id, rating: result.rating, items: result.items, updated: result.updated };
 }

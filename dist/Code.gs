@@ -26,7 +26,7 @@ var APP = {
   SHORT_NAME: 'L-Arts Design Request',
   ORG: 'ฝ่ายสื่อสารองค์กร คณะศิลปศาสตร์ มหาวิทยาลัยธรรมศาสตร์',
   ORG_SHORT: 'คณะศิลปศาสตร์ มธ.',
-  VERSION: '1.1.2',
+  VERSION: '1.2.0',
   TIMEZONE: 'Asia/Bangkok',
   ROOT_FOLDER_NAME: 'Design Request System'
 };
@@ -59,7 +59,8 @@ var SHEET = {
   SETTINGS: 'Settings',
   COUNTERS: 'Counters',
   REPLIES: 'Replies',       // ผู้ขอตอบ "รอข้อมูลเพิ่มเติม" ผ่านระบบ
-  FEEDBACK: 'Feedback',     // แบบประเมินความพึงพอใจหลังส่งมอบ
+  FEEDBACK: 'Feedback',     // แบบประเมินความพึงพอใจหลังส่งมอบ (คะแนนโดยรวมและความเห็น)
+  FEEDBACK_ITEMS: 'FeedbackItems', // คะแนนรายด้าน 4 ข้อ (ชีตใหม่ เพราะห้ามเพิ่มคอลัมน์ในชีตเดิม)
   RESOURCES: 'Resources',   // คลังไฟล์ CI ให้ดาวน์โหลดเอง
   DESIGNERS: 'Designers'    // รายชื่อผู้ออกแบบที่ผู้ขอเลือกได้
 };
@@ -72,7 +73,20 @@ var DESIGNER_COLORS = ['#2563eb', '#db2777', '#059669', '#9333ea', '#ea580c', '#
 var UNASSIGNED_COLOR = '#94a3b8';
 
 /** ชีตที่เก็บข้อมูลของคำขอแต่ละใบ (ใช้ตอนลบคำขอ ล้างข้อมูล และย้ายข้อมูลเก่าไปเก็บถาวร) */
-var JOB_SHEETS = ['Deliverables', 'Attachments', 'Revisions', 'Timeline', 'Replies', 'Feedback'];
+var JOB_SHEETS = ['Deliverables', 'Attachments', 'Revisions', 'Timeline', 'Replies', 'Feedback', 'FeedbackItems'];
+
+/**
+ * แบบประเมินความพึงพอใจรายด้าน (1-5 ดาว) ผู้ขอต้องให้คะแนนครบทุกข้อพร้อมคะแนนโดยรวม
+ * แต่ละข้อตอบปัญหาของกระบวนการเดิม: ข้อมูลไม่ครบ ติดตามงานไม่ได้ ระบุวันใช้งานไม่ได้ และคุณภาพชิ้นงาน
+ * key เป็นชื่อคอลัมน์ในชีต FeedbackItems ห้ามเปลี่ยน key ของข้อที่มีข้อมูลแล้ว (แก้ label ได้)
+ */
+var FEEDBACK_ITEMS = [
+  { key: 'ease',     label: 'ความสะดวกในการยื่นคำขอ',        hint: 'แบบฟอร์มเข้าใจง่าย กรอกครบได้ในครั้งเดียว' },
+  { key: 'tracking', label: 'ความสะดวกในการติดตามสถานะงาน', hint: 'ทราบความคืบหน้าได้เองโดยไม่ต้องสอบถาม' },
+  { key: 'speed',    label: 'ความรวดเร็วในการให้บริการ',     hint: 'ได้ร่างและได้ชิ้นงานทันวันที่ต้องการใช้' },
+  { key: 'quality',  label: 'คุณภาพของชิ้นงาน',             hint: 'สวยงาม และตรงตามที่ต้องการ' }
+];
+var FEEDBACK_OVERALL_LABEL = 'ความพึงพอใจโดยรวม';
 
 /** หมวดของไฟล์ในคลังไฟล์ CI */
 var RESOURCE_CATEGORIES = [
@@ -282,6 +296,7 @@ var COLUMNS = {
   Counters:   ['name', 'value'],
   Replies:    ['id', 'jobId', 'createdAt', 'byName', 'byEmail', 'question', 'answer', 'fileCount', 'returnedTo'],
   Feedback:   ['id', 'jobId', 'createdAt', 'updatedAt', 'rating', 'comment', 'byEmail'],
+  FeedbackItems: ['id', 'jobId', 'createdAt', 'updatedAt', 'ease', 'tracking', 'speed', 'quality'],
   Resources:  ['id', 'title', 'description', 'category', 'kind', 'url', 'fileId', 'fileName', 'mimeType',
     'sizeBytes', 'active', 'sortOrder', 'createdAt', 'createdBy', 'updatedAt'],
   Designers:  ['id', 'name', 'shortName', 'specialty', 'color', 'email', 'capacity', 'accepting', 'active',
@@ -1074,7 +1089,7 @@ function setupSystem() {
   // 3) สร้างชีตทั้งหมดพร้อมหัวตาราง
   var names = [SHEET.REQUESTS, SHEET.DELIVERABLES, SHEET.ATTACHMENTS, SHEET.REVISIONS,
     SHEET.TIMELINE, SHEET.USERS, SHEET.SETTINGS, SHEET.COUNTERS,
-    SHEET.REPLIES, SHEET.FEEDBACK, SHEET.RESOURCES, SHEET.DESIGNERS];
+    SHEET.REPLIES, SHEET.FEEDBACK, SHEET.FEEDBACK_ITEMS, SHEET.RESOURCES, SHEET.DESIGNERS];
   for (var i = 0; i < names.length; i++) {
     ensureSheet_(book, names[i]);
   }
@@ -1814,7 +1829,8 @@ function getRequestFull_(jobId) {
       .sort(function (a, b) { return int_(a.round) - int_(b.round); }),
     timeline: getTimeline_(req.jobId),
     replies: sortByTime_(filterBy_(SHEET.REPLIES, 'jobId', req.jobId), 'createdAt'),
-    feedback: findBy_(SHEET.FEEDBACK, 'jobId', req.jobId)
+    feedback: findBy_(SHEET.FEEDBACK, 'jobId', req.jobId),
+    feedbackItems: findBy_(SHEET.FEEDBACK_ITEMS, 'jobId', req.jobId)
   };
 }
 
@@ -2154,8 +2170,9 @@ function getPublicView_(jobId, email, token) {
     infoRequest: infoNeeded ? infoQuestion_(full.timeline) : null,
     canReply: infoNeeded,
     replyMaxFiles: getSettingInt_('maxFiles', 8),
-    feedback: feedbackView_(full.feedback),
+    feedback: feedbackView_(full.feedback, full.feedbackItems),
     canRate: live && st === STATUS.DELIVERED.key,
+    ratingItems: feedbackItemDefs_(),
     deliverables: deliverables,
     revisions: revisions,
     finalFiles: files,
@@ -2473,6 +2490,7 @@ function deleteRequest_(jobId, actor) {
     summary.timeline = removeWhere_(SHEET.TIMELINE, 'jobId', id);
     summary.replies = removeWhere_(SHEET.REPLIES, 'jobId', id);
     summary.feedback = removeWhere_(SHEET.FEEDBACK, 'jobId', id);
+    summary.feedbackItems = removeWhere_(SHEET.FEEDBACK_ITEMS, 'jobId', id);
     remove_(SHEET.REQUESTS, req._row);
 
     // เก็บร่องรอยไว้ตรวจสอบย้อนหลังว่าใครลบอะไรเมื่อไหร่
@@ -2507,6 +2525,7 @@ function resetAllRequests_(actor) {
       timeline: clearSheetRows_(SHEET.TIMELINE),
       replies: clearSheetRows_(SHEET.REPLIES),
       feedback: clearSheetRows_(SHEET.FEEDBACK),
+      feedbackItems: clearSheetRows_(SHEET.FEEDBACK_ITEMS),
       counters: clearSheetRows_(SHEET.COUNTERS),
       foldersTrashed: trashed
     };
@@ -3210,7 +3229,7 @@ function sendInfoReplyToStaffEmail_(req, reply) {
 }
 
 /** แจ้งเจ้าหน้าที่ทันทีเมื่อได้คะแนนความพึงพอใจต่ำ เพื่อให้ติดต่อกลับ */
-function sendLowRatingEmail_(req, rating, comment) {
+function sendLowRatingEmail_(req, rating, comment, items) {
   var to = staffRecipients_();
   if (to.length === 0) return false;
   var adminUrl = adminJobUrl_(req.jobId);
@@ -3220,10 +3239,13 @@ function sendLowRatingEmail_(req, rating, comment) {
       ['เลขที่คำขอ', '<strong>' + escapeHtml_(req.jobId) + '</strong>'],
       ['ชื่อโครงการ', escapeHtml_(req.projectName)],
       ['ผู้ประเมิน', escapeHtml_(req.requesterName) + ' (' + escapeHtml_(req.requesterEmail) + ')'],
-      ['คะแนน', '<strong style="color:#dc2626;">' + int_(rating) + ' / 5</strong>']
-    ]) +
+      ['คะแนนโดยรวม', '<strong' + (int_(rating) <= 2 ? ' style="color:#dc2626;"' : '') + '>' + int_(rating) + ' / 5</strong>']
+    ].concat(FEEDBACK_ITEMS.filter(function (it) { return items && int_(items[it.key]) > 0; }).map(function (it) {
+      var v = int_(items[it.key]);
+      return [escapeHtml_(it.label), '<strong' + (v <= 2 ? ' style="color:#dc2626;"' : '') + '>' + v + ' / 5</strong>'];
+    }))) +
     (comment ? emailNotice_('<strong>ความเห็น</strong><br>' + nl2br_(comment), '#dc2626') : '');
-  return sendMail_(to, '[' + req.jobId + '] คะแนนความพึงพอใจ ' + int_(rating) + '/5',
+  return sendMail_(to, '[' + req.jobId + '] ผลประเมินความพึงพอใจที่ควรติดตาม (โดยรวม ' + int_(rating) + '/5)',
     emailShell_('ผลประเมินที่ควรติดตาม', req.projectName, body, adminUrl ? 'เปิดคำขอนี้' : '', adminUrl));
 }
 
@@ -4147,6 +4169,22 @@ function satisfactionStats_(rows, deliveredCount) {
     sum += score;
   }
   var count = dist[0] + dist[1] + dist[2] + dist[3] + dist[4];
+  var sq = 0;
+  for (var d = 0; d < 5; d++) sq += dist[d] * Math.pow((d + 1) - (count > 0 ? sum / count : 0), 2);
+
+  // คะแนนรายด้าน (เฉพาะงานที่ประเมินหลังเปิดใช้แบบประเมินรายด้าน)
+  var itemRows = readAll_(SHEET.FEEDBACK_ITEMS).concat(readArchive_(SHEET.FEEDBACK_ITEMS)).filter(function (f) {
+    return !!byJob[str_(f.jobId)];
+  });
+  var items = FEEDBACK_ITEMS.map(function (it) {
+    var vals = [];
+    for (var k = 0; k < itemRows.length; k++) {
+      var v = int_(itemRows[k][it.key]);
+      if (v >= 1 && v <= 5) vals.push(v);
+    }
+    return { key: it.key, label: it.label, count: vals.length, avg: meanOf_(vals), sd: sdOf_(vals) };
+  });
+
   var recent = sortByTime_(all.filter(function (f) { return !!str_(f.comment); }), 'updatedAt')
     .reverse().slice(0, 6).map(function (f) {
       var r = byJob[str_(f.jobId)];
@@ -4158,10 +4196,33 @@ function satisfactionStats_(rows, deliveredCount) {
   return {
     count: count,
     avg: count > 0 ? Math.round((sum / count) * 10) / 10 : null,
+    avg2: count > 0 ? Math.round((sum / count) * 100) / 100 : null,
+    sd: count > 1 ? Math.round(Math.sqrt(sq / (count - 1)) * 100) / 100 : null,
+    overallLabel: FEEDBACK_OVERALL_LABEL,
+    items: items,
     responseRate: deliveredCount > 0 ? Math.round((count / deliveredCount) * 100) : null,
     dist: dist,
     recent: recent
   };
+}
+
+/** ค่าเฉลี่ยทศนิยม 2 ตำแหน่ง (ไม่มีข้อมูลคืน null) */
+function meanOf_(vals) {
+  if (!vals.length) return null;
+  var s = 0;
+  for (var i = 0; i < vals.length; i++) s += vals[i];
+  return Math.round((s / vals.length) * 100) / 100;
+}
+
+/** ส่วนเบี่ยงเบนมาตรฐานของกลุ่มตัวอย่าง (n - 1) ทศนิยม 2 ตำแหน่ง */
+function sdOf_(vals) {
+  if (vals.length < 2) return null;
+  var m = 0;
+  for (var i = 0; i < vals.length; i++) m += vals[i];
+  m = m / vals.length;
+  var sq = 0;
+  for (var j = 0; j < vals.length; j++) sq += Math.pow(vals[j] - m, 2);
+  return Math.round(Math.sqrt(sq / (vals.length - 1)) * 100) / 100;
 }
 
 /** ข้อมูลสำหรับส่งออกเป็น CSV (รายงานประจำปี) */
@@ -4176,16 +4237,25 @@ function exportRows_(filter) {
   }
   var header = ['เลขที่คำขอ', 'วันที่ยื่น', 'สถานะ', 'ความเร่งด่วน', 'ผู้ขอรับบริการ', 'อีเมล',
     'โทรศัพท์', 'หน่วยงาน', 'ชื่อโครงการ', 'ชิ้นงาน', 'กำหนดใช้งาน', 'วันที่ส่งมอบ',
-    'ระยะเวลาดำเนินการ (วัน)', 'ผู้รับผิดชอบ', 'รอบแก้ไข', 'คะแนนความพึงพอใจ', 'ความเห็นผู้ขอ'];
+    'ระยะเวลาดำเนินการ (วัน)', 'ผู้รับผิดชอบ', 'รอบแก้ไข', 'คะแนน' + FEEDBACK_OVERALL_LABEL]
+    .concat(FEEDBACK_ITEMS.map(function (it) { return 'คะแนน' + it.label; }))
+    .concat(['ความเห็นผู้ขอ']);
   var feedback = {};
   var fb = readAll_(SHEET.FEEDBACK);
   for (var f = 0; f < fb.length; f++) feedback[str_(fb[f].jobId)] = fb[f];
+  var itemsByJob = {};
+  var fi = readAll_(SHEET.FEEDBACK_ITEMS);
+  for (var g = 0; g < fi.length; g++) itemsByJob[str_(fi[g].jobId)] = fi[g];
   var body = rows.map(function (r) {
     var rating = feedback[str_(r.jobId)];
     return [r.jobId, r.createdAt, r.statusLabel, r.priorityLabel, r.requesterName, r.requesterEmail,
       r.requesterPhone, r.department, r.projectName, media[str_(r.jobId)] || '', r.dueDate,
       r.deliveredAt, r.leadTimeDays, r.assignedTo, r.revisionCount + '/' + r.revisionLimit,
-      rating ? int_(rating.rating) : '', rating ? str_(rating.comment) : ''];
+      rating ? int_(rating.rating) : ''].concat(FEEDBACK_ITEMS.map(function (it) {
+        var row = itemsByJob[str_(r.jobId)];
+        var v = row ? int_(row[it.key]) : 0;
+        return v >= 1 && v <= 5 ? v : '';
+      })).concat([rating ? str_(rating.comment) : '']);
   });
   return { header: header, rows: body };
 }
@@ -4556,7 +4626,7 @@ function adminJobView_(jobId) {
     row: archived ? null : listRowView_(r, lastReply),
     edit: archived ? null : requestToPayload_(r, full.deliverables),
     replies: full.replies.map(replyView_),
-    feedback: feedbackView_(full.feedback),
+    feedback: feedbackView_(full.feedback, full.feedbackItems),
     deliverables: full.deliverables.map(function (d) {
       return {
         seq: int_(d.seq), mediaLabel: str_(d.mediaLabel), size: str_(d.size),
@@ -4674,9 +4744,9 @@ function apiInfoReply(jobId, email, token, answer) {
   });
 }
 
-function apiSubmitFeedback(jobId, email, token, rating, comment) {
+function apiSubmitFeedback(jobId, email, token, rating, comment, items) {
   return respond_(function () {
-    return submitFeedback_(jobId, email, token, rating, comment);
+    return submitFeedback_(jobId, email, token, rating, comment, items);
   });
 }
 
@@ -5089,26 +5159,72 @@ function replyView_(r) {
 
 var RATING_LABELS = ['', 'ควรปรับปรุง', 'พอใช้', 'ดี', 'ดีมาก', 'ดีเยี่ยม'];
 
-function feedbackView_(f) {
+/** หัวข้อแบบประเมินรายด้านสำหรับหน้าเว็บ (ไม่มีข้อมูลลับ) */
+function feedbackItemDefs_() {
+  return FEEDBACK_ITEMS.map(function (it) { return { key: it.key, label: it.label, hint: it.hint }; })
+    .concat([{ key: 'overall', label: FEEDBACK_OVERALL_LABEL, hint: 'ความพึงพอใจต่อการให้บริการครั้งนี้ในภาพรวม' }]);
+}
+
+/** คะแนนรายด้านของงานหนึ่งใบ (ผลประเมินเดิมก่อนมีแบบรายด้านจะได้รายการว่าง) */
+function feedbackItemsView_(row) {
+  if (!row) return [];
+  return FEEDBACK_ITEMS.map(function (it) {
+    return { key: it.key, label: it.label, score: int_(row[it.key]) };
+  }).filter(function (it) { return it.score >= 1 && it.score <= 5; });
+}
+
+function feedbackView_(f, itemsRow) {
   if (!f) return null;
   var rating = int_(f.rating);
   return {
     rating: rating,
     ratingLabel: RATING_LABELS[rating] || '',
+    items: feedbackItemsView_(itemsRow),
     comment: str_(f.comment),
     createdAt: str_(f.createdAt),
     updatedAt: str_(f.updatedAt)
   };
 }
 
+/** ตรวจคะแนนรายด้าน: ต้องครบทุกข้อและอยู่ระหว่าง 1-5 */
+function parseFeedbackItems_(items) {
+  var src = (items && typeof items === 'object') ? items : {};
+  var out = {};
+  var missing = [];
+  for (var i = 0; i < FEEDBACK_ITEMS.length; i++) {
+    var key = FEEDBACK_ITEMS[i].key;
+    var score = int_(src[key], 0);
+    if (score < 1 || score > 5) missing.push(FEEDBACK_ITEMS[i].label);
+    else out[key] = score;
+  }
+  if (missing.length) {
+    throw appError_('กรุณาให้คะแนน 1 ถึง 5 ดาวให้ครบทุกข้อ ข้อที่ยังไม่ได้ให้คะแนน: ' + missing.join(', '));
+  }
+  return out;
+}
+
+/** คะแนนต่ำสุดของผลประเมินหนึ่งใบ (คะแนนโดยรวมและรายด้าน) ใช้ตัดสินว่าต้องแจ้งเจ้าหน้าที่หรือไม่ */
+function lowestScore_(overall, itemsRow) {
+  var low = int_(overall);
+  if (itemsRow) {
+    for (var i = 0; i < FEEDBACK_ITEMS.length; i++) {
+      var v = int_(itemsRow[FEEDBACK_ITEMS[i].key]);
+      if (v >= 1 && v <= 5 && (low < 1 || v < low)) low = v;
+    }
+  }
+  return low;
+}
+
 /**
- * ผู้ขอประเมินความพึงพอใจหลังส่งมอบ (1-5) แก้คะแนนภายหลังได้ เก็บงานละหนึ่งแถว
- * คะแนน 1-2 แจ้งเจ้าหน้าที่ทันที เพื่อให้ติดต่อกลับได้เร็ว
+ * ผู้ขอประเมินความพึงพอใจหลังส่งมอบ: คะแนนรายด้าน 4 ข้อ และคะแนนโดยรวม (1-5 ดาวทุกข้อ)
+ * แก้คะแนนภายหลังได้ เก็บงานละหนึ่งแถวทั้งในชีต Feedback (โดยรวม + ความเห็น) และ FeedbackItems (รายด้าน)
+ * ถ้ามีข้อใดได้ 1-2 ดาว แจ้งเจ้าหน้าที่ทันที เพื่อให้ติดต่อกลับได้เร็ว
  */
-function submitFeedback_(jobId, email, token, rating, comment) {
+function submitFeedback_(jobId, email, token, rating, comment, items) {
   var id = str_(jobId).toUpperCase();
   var score = int_(rating, 0);
-  if (score < 1 || score > 5) throw appError_('กรุณาเลือกคะแนน 1 ถึง 5 ดาว');
+  if (score < 1 || score > 5) throw appError_('กรุณาเลือกคะแนน' + FEEDBACK_OVERALL_LABEL + ' 1 ถึง 5 ดาว');
+  var scores = parseFeedbackItems_(items);
   var text = truncate_(comment, 1000);
 
   var result = withLock_(function () {
@@ -5116,30 +5232,47 @@ function submitFeedback_(jobId, email, token, rating, comment) {
     if (str_(req.status) !== STATUS.DELIVERED.key) {
       throw appError_('ประเมินความพึงพอใจได้หลังจากส่งมอบชิ้นงานแล้วเท่านั้น');
     }
+    var now = nowIso_();
     var existing = findBy_(SHEET.FEEDBACK, 'jobId', id);
-    var previous = existing ? int_(existing.rating) : 0;
+    var existingItems = findBy_(SHEET.FEEDBACK_ITEMS, 'jobId', id);
+    var previous = existing ? lowestScore_(existing.rating, existingItems) : 0;
     if (existing) {
-      update_(SHEET.FEEDBACK, existing._row, { rating: score, comment: text, updatedAt: nowIso_() });
+      update_(SHEET.FEEDBACK, existing._row, { rating: score, comment: text, updatedAt: now });
     } else {
       insert_(SHEET.FEEDBACK, {
-        id: newId_('S'), jobId: id, createdAt: nowIso_(), updatedAt: nowIso_(),
+        id: newId_('S'), jobId: id, createdAt: now, updatedAt: now,
         rating: score, comment: text, byEmail: str_(req.requesterEmail)
       });
     }
+    var itemPatch = { updatedAt: now };
+    for (var k in scores) if (Object.prototype.hasOwnProperty.call(scores, k)) itemPatch[k] = scores[k];
+    if (existingItems) {
+      update_(SHEET.FEEDBACK_ITEMS, existingItems._row, itemPatch);
+    } else {
+      itemPatch.id = newId_('F');
+      itemPatch.jobId = id;
+      itemPatch.createdAt = now;
+      insert_(SHEET.FEEDBACK_ITEMS, itemPatch);
+    }
+    var detail = FEEDBACK_ITEMS.map(function (it) { return it.label + ' ' + scores[it.key]; }).join(' · ');
     logTimeline_(id, req.requesterName, 'FEEDBACK', '', '',
-      (existing ? 'ผู้ขอแก้ไขผลประเมินเป็น ' : 'ผู้ขอประเมินความพึงพอใจ ') + score + '/5' +
+      (existing ? 'ผู้ขอแก้ไขผลประเมินเป็น ' : 'ผู้ขอประเมินความพึงพอใจ ') + 'โดยรวม ' + score + '/5 (' + detail + ')' +
       (text ? ': ' + truncate_(text, 200) : ''));
-    return { jobId: id, rating: score, updated: !!existing, alert: score <= 2 && (previous === 0 || previous > 2) };
+    var lowest = lowestScore_(score, scores);
+    return {
+      jobId: id, rating: score, items: scores, updated: !!existing,
+      alert: lowest <= 2 && (previous === 0 || previous > 2)
+    };
   });
 
   if (result.alert) {
     try {
-      sendLowRatingEmail_(getRequest_(id), score, text);
+      sendLowRatingEmail_(getRequest_(id), score, text, result.items);
     } catch (err) {
       logTimeline_(id, 'system', 'EMAIL_ERROR', '', '', 'แจ้งเจ้าหน้าที่เรื่องผลประเมินไม่สำเร็จ: ' + err.message);
     }
   }
-  return { jobId: id, rating: result.rating, updated: result.updated };
+  return { jobId: id, rating: result.rating, items: result.items, updated: result.updated };
 }
 
 
@@ -5327,7 +5460,7 @@ function deleteResource_(id) {
  * ไฟล์บน Drive ไม่ถูกย้าย ลิงก์ไฟล์ทั้งหมดยังเปิดได้เหมือนเดิม
  */
 
-var ARCHIVE_SHEETS = ['Requests', 'Deliverables', 'Attachments', 'Revisions', 'Timeline', 'Replies', 'Feedback'];
+var ARCHIVE_SHEETS = ['Requests', 'Deliverables', 'Attachments', 'Revisions', 'Timeline', 'Replies', 'Feedback', 'FeedbackItems'];
 
 /** เปิดสเปรดชีตเก็บถาวร (create = สร้างใหม่ถ้ายังไม่มี) */
 function archiveBook_(create) {
@@ -5384,6 +5517,7 @@ function archivedRequestFull_(jobId) {
     return readArchive_(name).filter(function (r) { return str_(r.jobId) === id; });
   }
   var feedback = byJob(SHEET.FEEDBACK);
+  var feedbackItems = byJob(SHEET.FEEDBACK_ITEMS);
   return {
     request: req,
     archived: true,
@@ -5392,7 +5526,8 @@ function archivedRequestFull_(jobId) {
     revisions: byJob(SHEET.REVISIONS).sort(function (a, b) { return int_(a.round) - int_(b.round); }),
     timeline: sortByTime_(byJob(SHEET.TIMELINE), 'at'),
     replies: sortByTime_(byJob(SHEET.REPLIES), 'createdAt'),
-    feedback: feedback.length ? feedback[0] : null
+    feedback: feedback.length ? feedback[0] : null,
+    feedbackItems: feedbackItems.length ? feedbackItems[0] : null
   };
 }
 
