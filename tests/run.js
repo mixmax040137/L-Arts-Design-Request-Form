@@ -151,10 +151,11 @@ group('1. การติดตั้งระบบ (setupSystem)');
     assert(!!result.spreadsheetUrl, 'ไม่มี URL ของสเปรดชีต');
   });
 
-  test('สร้างชีตครบทั้ง 8 ชีตพร้อมหัวตารางถูกต้อง', () => {
+  test('สร้างชีตครบทั้ง 13 ชีตพร้อมหัวตารางถูกต้อง', () => {
     const book = app.ctx.ss_();
     const names = ['Requests', 'Deliverables', 'Attachments', 'Revisions',
-      'Timeline', 'Users', 'Settings', 'Counters'];
+      'Timeline', 'Users', 'Settings', 'Counters', 'Replies', 'Feedback',
+      'FeedbackItems', 'Resources', 'Designers'];
     for (const name of names) {
       const sheet = book.getSheetByName(name);
       assert(!!sheet, 'ไม่พบชีต ' + name);
