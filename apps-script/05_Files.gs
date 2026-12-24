@@ -237,7 +237,7 @@ function listAssetLibrary_(filter) {
       if (!found) return false;
     }
     if (q) {
-      var hay = [r.jobId, r.projectName, r.department, r.requesterName].join(' ').toLowerCase();
+      var hay = [r.jobId, r.projectName, canonicalDepartment_(r.department), r.requesterName].join(' ').toLowerCase();
       if (hay.indexOf(q) < 0) return false;
     }
     return true;
@@ -254,7 +254,7 @@ function listAssetLibrary_(filter) {
     return {
       jobId: r.jobId,
       projectName: r.projectName,
-      department: r.department,
+      department: canonicalDepartment_(r.department),
       deliveredAt: str_(r.deliveredAt),
       folderUrl: str_(r.folderUrl),
       media: items.map(function (it) { return str_(it.mediaLabel); }).join(', '),

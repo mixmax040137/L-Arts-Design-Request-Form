@@ -209,6 +209,11 @@ class MockFile {
   getName() { return this.name; }
   setName(n) { this.name = String(n); return this; }
   getDateCreated() { return this.created; }
+  makeCopy(name, folder) {
+    const f = folder.createFile({ getName: () => name });
+    f.copyOf = this.id;
+    return f;
+  }
   getMimeType() { return this.blob && this.blob.getContentType ? this.blob.getContentType() : 'application/octet-stream'; }
   moveTo(folder) {
     for (const p of this.parents) p.files = p.files.filter((f) => f !== this);

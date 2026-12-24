@@ -91,7 +91,7 @@ function getStats_(filter) {
   // นับตามหน่วยงาน
   var deptCount = {};
   for (var q = 0; q < rows.length; q++) {
-    var dept = str_(rows[q].department) || 'ไม่ระบุ';
+    var dept = canonicalDepartment_(rows[q].department) || 'ไม่ระบุ';
     deptCount[dept] = (deptCount[dept] || 0) + 1;
   }
   var byDepartment = Object.keys(deptCount).map(function (label) {
@@ -242,9 +242,9 @@ function sdOf_(vals) {
 
 /** ข้อมูลสำหรับส่งออกเป็น CSV (รายงานประจำปี) */
 function exportRows_(filter) {
-  var rows = listRequests_(filter || {});
+  var rows = listRequests_(filter || {}, { includeArchive: true });
   var media = {};
-  var items = readAll_(SHEET.DELIVERABLES);
+  var items = readAll_(SHEET.DELIVERABLES).concat(readArchive_(SHEET.DELIVERABLES));
   for (var i = 0; i < items.length; i++) {
     var id = str_(items[i].jobId);
     var label = str_(items[i].mediaLabel) + (int_(items[i].quantity) > 1 ? ' x' + int_(items[i].quantity) : '');
@@ -256,10 +256,10 @@ function exportRows_(filter) {
     .concat(FEEDBACK_ITEMS.map(function (it) { return 'คะแนน' + it.label; }))
     .concat(['ความเห็นผู้ขอ']);
   var feedback = {};
-  var fb = readAll_(SHEET.FEEDBACK);
+  var fb = readAll_(SHEET.FEEDBACK).concat(readArchive_(SHEET.FEEDBACK));
   for (var f = 0; f < fb.length; f++) feedback[str_(fb[f].jobId)] = fb[f];
   var itemsByJob = {};
-  var fi = readAll_(SHEET.FEEDBACK_ITEMS);
+  var fi = readAll_(SHEET.FEEDBACK_ITEMS).concat(readArchive_(SHEET.FEEDBACK_ITEMS));
   for (var g = 0; g < fi.length; g++) itemsByJob[str_(fi[g].jobId)] = fi[g];
   var body = rows.map(function (r) {
     var rating = feedback[str_(r.jobId)];

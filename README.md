@@ -123,8 +123,8 @@ dist/                     ไฟล์สำหรับติดตั้งด
 scripts/bundle.js         ตัวสร้าง dist/ จากซอร์ส (npm run bundle)
 tests/
 ├── mock-gas.js           จำลองสภาพแวดล้อม Apps Script สำหรับทดสอบ
-├── run.js                ชุดทดสอบ Apps Script 293 รายการ
-└── cloudflare.js         ชุดทดสอบ Cloudflare คู่กับ Apps Script ตั้งแต่ต้นจนจบ 46 รายการ
+├── run.js                ชุดทดสอบ Apps Script 302 รายการ
+└── cloudflare.js         ชุดทดสอบ Cloudflare คู่กับ Apps Script ตั้งแต่ต้นจนจบ 51 รายการ
 docs/
 ├── DEPLOY.md             คู่มือติดตั้งและใช้งานฉบับเต็ม
 └── pukmud-stock-analysis.md   บันทึกการศึกษาระบบต้นแบบ
@@ -179,7 +179,7 @@ docs/
 ## การทดสอบ
 
 ```bash
-npm test          # Apps Script 293 รายการ + Cloudflare 46 รายการ
+npm test          # Apps Script 302 รายการ + Cloudflare 51 รายการ
 ```
 
 ชุดทดสอบ Apps Script ครอบคลุม การติดตั้งระบบ การตรวจสอบข้อมูลแบบฟอร์ม การออกเลขที่งาน

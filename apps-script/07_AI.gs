@@ -63,7 +63,6 @@ function buildBriefPrompt_(full) {
     'เลขที่คำขอ: ' + str_(r.jobId),
     'ชื่อโครงการ/กิจกรรม: ' + str_(r.projectName),
     'หน่วยงานผู้ขอ: ' + str_(r.department),
-    'ผู้ประสานงาน: ' + str_(r.requesterName),
     'วันจัดกิจกรรม: ' + (str_(r.eventDate) ? formatThaiDate_(r.eventDate) : 'ไม่ได้ระบุ'),
     'กำหนดใช้งานชิ้นงาน: ' + formatThaiDate_(r.dueDate),
     'ช่องทางเผยแพร่: ' + str_(r.channels),

@@ -250,13 +250,120 @@ group('2. การตรวจสอบข้อมูลแบบฟอร์�
   test('รายชื่อหน่วยงานครบตามเว็บไซต์คณะ แบ่งกลุ่ม และไม่ซ้ำกัน', () => {
     const groups = app.ctx.DEPARTMENT_GROUPS;
     const all = app.ctx.DEPARTMENTS;
-    assertEqual(groups[0].items.length, 15, 'สาขาวิชาปริญญาตรีหลักสูตรปกติต้องมี 15 สาขา');
-    assertEqual(groups[4].items.length, 22, 'สำนักงานคณะ 25 หน่วยตามหน้าบุคลากร โดยรวมหน่วยเลขานุการสาขาวิชา 4 หน่วยเป็นหน่วยเดียว');
-    ['สาขาวิชาสเปนและลาตินอเมริกันศึกษา', 'สาขาวิชาภูมิศาสตร์และภูมิสารสนเทศ', 'สาขาวิชาการแปลและล่ามในยุคดิจิทัล',
-      'สาขาวิชาพุทธศาสนศึกษา', 'ศูนย์การแปลราชนครินทร์', 'กลุ่มงานบัณฑิตศึกษา', 'หน่วยสื่อสารองค์กร'].forEach((d) =>
+    // คัดจากแท็บสาขาวิชาใน https://arts.tu.ac.th/th/teacherlarts (24 ธ.ค. 2569) ชื่อต้องตรงทุกตัวอักษร
+    assertEqual(groups[0].items.join('|').replace(/สาขาวิชา/g, ''),
+      'บรรณารักษศาสตร์และสารสนเทศศาสตร์|ประวัติศาสตร์|ปรัชญา|ภาษาศาสตร์|ภาษาและวรรณคดีอังกฤษ|' +
+      'ภาษาสเปนและลาตินอเมริกันศึกษา|ภาษาฝรั่งเศส|ภาษาเยอรมัน|ภาษารัสเซีย|ภาษาจีน|ภาษาญี่ปุ่น|ภาษาไทย|ภาษาอังกฤษ|' +
+      'จิตวิทยา|ภูมิศาสตร์|เอเชียศึกษา|การแปลและการล่ามในยุคดิจิทัล|รัสเซียและยูเรเซียศึกษา|' +
+      'เอเชียตะวันออกเฉียงใต้ศึกษา|การสื่อสารธุรกิจ|นานาชาติศึกษาและการสื่อสารระดับสากล');
+    assertEqual(groups[3].items.length, 22, 'สำนักงานคณะ 25 หน่วยตามหน้าบุคลากร โดยรวมหน่วยเลขานุการสาขาวิชา 4 หน่วยเป็นหน่วยเดียว');
+    ['สาขาวิชาพุทธศาสนศึกษา', 'ศูนย์การแปลราชนครินทร์', 'กลุ่มงานบัณฑิตศึกษา', 'หน่วยสื่อสารองค์กร'].forEach((d) =>
       assert(all.indexOf(d) >= 0, 'ขาด ' + d));
     assertEqual(new Set(all).size, all.length, 'ห้ามมีชื่อซ้ำ');
     assertEqual(all[all.length - 1], 'อื่น ๆ', '"อื่น ๆ" ต้องอยู่ท้ายสุด');
+  });
+
+  test('ชื่อสาขาวิชาเดิมนับรวมกับชื่อปัจจุบัน และทุกชื่อปลายทางมีอยู่ในรายการ', () => {
+    const app = bootstrapApp();
+    const alias = app.ctx.DEPARTMENT_ALIASES;
+    Object.keys(alias).forEach((old) => {
+      assert(app.ctx.DEPARTMENTS.indexOf(alias[old]) >= 0, 'ไม่มีในรายการ ' + alias[old]);
+      assert(app.ctx.DEPARTMENTS.indexOf(old) < 0, 'ชื่อเดิมยังให้เลือกอยู่ ' + old);
+    });
+    ['สาขาวิชารัสเซียและยูเรเชียศึกษา', 'สาขาวิชารัสเซียและยูเรเซียศึกษา'].forEach((d) => {
+      const j = app.ctx.createRequest_(samplePayload({ department: d }));
+      app.ctx.finalizeRequest_(j.jobId);
+      assertEqual(app.ctx.adminJobView_(j.jobId).row.department, 'สาขาวิชารัสเซียและยูเรเซียศึกษา');
+    });
+    const dept = app.ctx.getStats_({}).byDepartment;
+    assertEqual(dept.length, 1, 'แดชบอร์ดต้องไม่แยกเป็นสองแถว');
+    assertEqual(dept[0].count, 2);
+    assertEqual(app.ctx.canonicalDepartment_('หน่วยงานที่พิมพ์เอง'), 'หน่วยงานที่พิมพ์เอง');
+    assertEqual(app.ctx.canonicalDepartment_('constructor'), 'constructor');
+  });
+
+  test('กดส่งซ้ำด้วยรหัสการส่งเดิมได้คำขอใบเดิม ไม่สร้างใบซ้ำ', () => {
+    const app = bootstrapApp();
+    const submitKey = 'a'.repeat(32);
+    const first = app.ctx.apiSubmitRequest(samplePayload({ submitKey })).data;
+    const again = app.ctx.apiSubmitRequest(samplePayload({ submitKey })).data;
+    assertEqual(again.jobId, first.jobId);
+    assertEqual(again.trackToken, first.trackToken);
+    assertEqual(app.ctx.readAll_('Requests').length, 1);
+    assert(app.ctx.apiSubmitRequest(samplePayload({ submitKey: 'b'.repeat(32) })).data.jobId !== first.jobId, 'รหัสใหม่คือคำขอใหม่');
+    // รหัสผิดรูปแบบหรือไม่มีรหัส (หน้าเว็บรุ่นเก่า) ยังยื่นได้ตามปกติ
+    assertEqual(app.ctx.apiSubmitRequest(samplePayload({ submitKey: '<x>' })).ok, true);
+    assertEqual(app.ctx.apiSubmitRequest(samplePayload()).ok, true);
+    assertEqual(app.ctx.readAll_('Requests').length, 4);
+  });
+
+  test('วันหยุดราชการไม่นับเป็นวันทำการ แก้รายการได้ และรับทั้งปี พ.ศ. และ ค.ศ.', () => {
+    const app = bootstrapApp();
+    const due = (d) => app.ctx.Utilities.formatDate(app.ctx.addBusinessDays_(app.ctx.parseDate_(d), 5), 'Asia/Bangkok', 'yyyy-MM-dd');
+    assertEqual(due('2026-12-28'), '2027-01-06', 'ข้าม 31 ธ.ค. และ 1 ม.ค.');
+    assertEqual(due('2027-04-12'), '2027-04-22', 'ข้ามสงกรานต์ 3 วัน');
+    assertEqual(due('2027-03-01'), '2027-03-08', 'สัปดาห์ปกติ');
+    const clean = app.ctx.sanitizeSetting_('holidays', '1/1/2570 ปีใหม่\n\n2026-12-31\r\n01-01-2027 วันขึ้นปีใหม่');
+    assertEqual(clean, '31/12/2569 วันหยุด\n1/1/2570 วันขึ้นปีใหม่', 'เรียงวัน ไม่ซ้ำ รูปแบบเดียวกัน');
+    assertThrows(() => app.ctx.sanitizeSetting_('holidays', '31/2/2570 ไม่มีจริง'), '31/2/2570');
+    assertThrows(() => app.ctx.sanitizeSetting_('holidays', 'สงกรานต์'), 'บรรทัดละวัน');
+    const token = app.ctx.login_('pr@arts.tu.ac.th', 'SuperSecret123').token;
+    assertEqual(app.ctx.apiAdminSaveSettings(token, { holidays: '' }).ok, true);
+    assertEqual(due('2026-12-28'), '2027-01-04', 'ล้างรายการแล้วต้องไม่กลับไปใช้ค่าตั้งต้น');
+    const all = app.ctx.parseHolidays_(app.ctx.DEFAULT_HOLIDAYS);
+    assertEqual(all.bad.length, 0);
+    all.days.forEach((h) => assert([0, 6].indexOf(new Date(h.iso + 'T00:00:00').getDay()) < 0, h.iso + ' ตรงเสาร์อาทิตย์'));
+  });
+
+  test('กันโปรแกรมกรอกแบบฟอร์ม: ช่องลวงและส่งเร็วผิดปกติ โดยไม่กระทบหน้าเว็บรุ่นเก่า', () => {
+    const app = bootstrapApp();
+    const send = (x) => app.ctx.apiSubmitRequest(samplePayload(x));
+    assert(/กรอกอัตโนมัติ/.test(send({ confirmCode: 'spam', fillMs: 60000 }).error));
+    assert(/เร็วเกินไป/.test(send({ fillMs: 200 }).error));
+    assertEqual(app.ctx.readAll_('Requests').length, 0);
+    assertEqual(send({ confirmCode: '', fillMs: 60000 }).ok, true);
+    assertEqual(send({}).ok, true);
+  });
+
+  test('ไม่ส่งข้อมูลติดต่อของผู้ขอให้ AI ตามที่แจ้งไว้ในแบบฟอร์ม', () => {
+    const app = bootstrapApp();
+    const p = samplePayload({ requesterName: 'ชื่อลับ นามสกุลลับ', requesterEmail: 'secret@arts.tu.ac.th', requesterPhone: '0899999999', lineId: 'secretline' });
+    const text = app.ctx.buildBriefPrompt_(app.ctx.getRequestFull_(app.ctx.createRequest_(p).jobId));
+    ['ชื่อลับ', 'secret@', '0899999999', 'secretline'].forEach((x) => assert(text.indexOf(x) < 0, 'หลุด ' + x));
+  });
+
+  test('แถบเตือนต้องเข้าสู่ระบบ และเตือนเมื่อยังไม่ใส่วันหยุดปีหน้า (พ.ย. เป็นต้นไป)', () => {
+    const app = bootstrapApp();
+    assertEqual(app.ctx.apiAdminHealth('bad').code, 'AUTH');
+    assertEqual(app.ctx.apiAdminClearMailErrors('bad').code, 'AUTH');
+    const token = app.ctx.login_('pr@arts.tu.ac.th', 'SuperSecret123').token;
+    app.ctx.setSetting_('holidays', '1/1/2560 วันเก่า');
+    const keys = app.ctx.apiAdminHealth(token).data.warnings.map((w) => w.key);
+    assertEqual(keys.join(), new Date().getMonth() >= 10 ? 'holidays' : '');
+  });
+
+  test('ทางเข้าคลังไฟล์ CI แสดงเมื่อมีไฟล์แล้วเท่านั้น', () => {
+    const app = bootstrapApp();
+    assertEqual(app.ctx.bootstrapData_().hasResources, false);
+    app.ctx.saveResource_({ title: 'โลโก้คณะ', kind: 'link', url: 'https://example.com/logo' }, 'x');
+    assertEqual(app.ctx.bootstrapData_().hasResources, true);
+  });
+
+  test('สำเนารายสัปดาห์: สัปดาห์ละฉบับ เก็บ 8 ฉบับล่าสุด ไม่แตะไฟล์อื่น', () => {
+    const app = bootstrapApp();
+    const names = () => { const it = folder.getFiles(); const o = []; while (it.hasNext()) o.push(it.next().getName()); return o; };
+    app.ctx.weeklyBackup_();
+    const folder = app.ctx.DriveApp.getFolderById(app.state.props.WEEKLY_BACKUP_FOLDER_ID);
+    app.ctx.weeklyBackup_();
+    assertEqual(names().length, 1, 'เรียกซ้ำในสัปดาห์เดียวกันไม่สร้างซ้ำ');
+    assertEqual(folder.files[0].copyOf, app.state.props.SPREADSHEET_ID);
+    for (let i = 1; i <= 9; i++) folder.createFile({ getName: () => 'สำเนาฐานข้อมูล 2020-01-0' + i });
+    folder.createFile({ getName: () => 'ไฟล์ของคน' });
+    app.ctx.weeklyBackup_();
+    const left = names().filter((n) => /^สำเนาฐานข้อมูล/.test(n)).sort();
+    assertEqual(left.length, 8);
+    assertEqual(left[0], 'สำเนาฐานข้อมูล 2020-01-03', 'ลบฉบับเก่าสุดก่อน');
+    assert(names().indexOf('ไฟล์ของคน') >= 0);
   });
 
   test('ปฏิเสธเบอร์โทรที่สั้นเกินไป', () => {
@@ -2751,7 +2858,7 @@ group('27. กำหนดส่งร่างแรก (SLA)');
 
 {
   test('บวกวันทำการข้ามเสาร์อาทิตย์', () => {
-    const app = loadApp();
+    const app = bootstrapApp();
     // ศุกร์ 6 พ.ย. 2569 + 1 วันทำการ = จันทร์ 9 พ.ย.
     const d = app.ctx.addBusinessDays_('2026-11-06', 1);
     assertEqual(app.ctx.Utilities.formatDate(d, 'Asia/Bangkok', 'yyyy-MM-dd'), '2026-11-09');
@@ -3126,6 +3233,19 @@ group('30. ย้ายข้อมูลเก่าไปเก็บถาว
     assertEqual(after.totals.delivered, before.totals.delivered);
     assertEqual(after.satisfaction.count, 1);
     assertEqual(app.ctx.listAssetLibrary_({}).length, 2);
+  });
+
+  test('ไฟล์ CSV รวมงานที่ย้ายไปเก็บถาวร พร้อมชิ้นงานและคะแนน แต่คิวงานไม่แสดง', () => {
+    const app = bootstrapApp();
+    const old = closedJob(app, 400);
+    app.ctx.submitFeedback_(old.jobId, email, '', 4, 'ดีมาก', { ease: 5, tracking: 4, speed: 3, quality: 2 });
+    closedJob(app, 10);
+    const rowOf = () => app.ctx.exportRows_({}).rows.filter((r) => r[0] === old.jobId)[0];
+    const before = JSON.stringify(rowOf());
+    app.ctx.runArchive_(dateStr(-365), 'x');
+    assertEqual(app.ctx.exportRows_({}).rows.length, 2);
+    assertEqual(JSON.stringify(rowOf()), before, 'ข้อมูลในรายงานต้องเหมือนก่อนย้าย');
+    assertEqual(app.ctx.listRequests_({}).length, 1, 'คิวงานแสดงเฉพาะชีตหลัก');
   });
 
   test('เฉพาะผู้ดูแลระบบ และต้องพิมพ์คำยืนยันให้ตรง', () => {

@@ -417,6 +417,8 @@ function sendApprovalToStaffEmail_(req) {
 function dailyReminder() {
   // ฟังก์ชันนี้เรียกผ่านเบราว์เซอร์ได้ (ทริกเกอร์ต้องใช้ชื่อสาธารณะ) จึงส่งได้วันละครั้งเท่านั้น กันการส่งซ้ำรบกวนเจ้าหน้าที่
   if (isBackupMode_()) return; // Cloudflare ส่งสรุปประจำวันแทนแล้ว
+  // Apps Script เป็นระบบหลักเอง (ช่วงสลับกลับ) ก็ยังต้องมีสำเนารายสัปดาห์ บน Cloudflare คำสั่งนี้ไม่ทำอะไร
+  try { runWeeklyBackup_(); } catch (err) { console.error('สำเนารายสัปดาห์ไม่สำเร็จ: ' + err.message); }
   var sentOn = nowIso_().substring(0, 10);
   if (getProp_(PROP.DAILY_SENT_ON) === sentOn) return;
   var to = staffRecipients_();

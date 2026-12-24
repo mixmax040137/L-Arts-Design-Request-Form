@@ -26,7 +26,7 @@ var APP = {
   SHORT_NAME: 'L-Arts Design Request',
   ORG: 'ฝ่ายสื่อสารองค์กร คณะศิลปศาสตร์ มหาวิทยาลัยธรรมศาสตร์',
   ORG_SHORT: 'คณะศิลปศาสตร์ มธ.',
-  VERSION: '1.2.0',
+  VERSION: '1.3.0',
   TIMEZONE: 'Asia/Bangkok',
   ROOT_FOLDER_NAME: 'Design Request System'
 };
@@ -166,29 +166,29 @@ var CHANNELS = [
  * คำขอเดิมเก็บชื่อหน่วยงานเป็นข้อความ แก้รายชื่อนี้แล้วข้อมูลเดิมไม่เปลี่ยน
  */
 var DEPARTMENT_GROUPS = [
-  { group: 'สาขาวิชา (ปริญญาตรี หลักสูตรปกติ)', items: [
-    'สาขาวิชาภาษาไทย',
-    'สาขาวิชาภาษาอังกฤษ',
+  // 21 สาขา ชื่อและลำดับตรงกับ https://arts.tu.ac.th/th/teacherlarts (ตรวจล่าสุด 24 ธ.ค. 2569)
+  { group: 'สาขาวิชา', items: [
+    'สาขาวิชาบรรณารักษศาสตร์และสารสนเทศศาสตร์',
+    'สาขาวิชาประวัติศาสตร์',
+    'สาขาวิชาปรัชญา',
+    'สาขาวิชาภาษาศาสตร์',
     'สาขาวิชาภาษาและวรรณคดีอังกฤษ',
+    'สาขาวิชาภาษาสเปนและลาตินอเมริกันศึกษา',
     'สาขาวิชาภาษาฝรั่งเศส',
     'สาขาวิชาภาษาเยอรมัน',
     'สาขาวิชาภาษารัสเซีย',
     'สาขาวิชาภาษาจีน',
     'สาขาวิชาภาษาญี่ปุ่น',
-    'สาขาวิชาภาษาศาสตร์',
-    'สาขาวิชาบรรณารักษศาสตร์และสารสนเทศศาสตร์',
-    'สาขาวิชาประวัติศาสตร์',
-    'สาขาวิชาปรัชญา',
-    'สาขาวิชาสเปนและลาตินอเมริกันศึกษา',
+    'สาขาวิชาภาษาไทย',
+    'สาขาวิชาภาษาอังกฤษ',
     'สาขาวิชาจิตวิทยา',
-    'สาขาวิชาภูมิศาสตร์และภูมิสารสนเทศ'
-  ] },
-  { group: 'หลักสูตรพิเศษและหลักสูตรนานาชาติ', items: [
-    'สาขาวิชาการแปลและล่ามในยุคดิจิทัล',
+    'สาขาวิชาภูมิศาสตร์',
+    'สาขาวิชาเอเชียศึกษา',
+    'สาขาวิชาการแปลและการล่ามในยุคดิจิทัล',
+    'สาขาวิชารัสเซียและยูเรเซียศึกษา',
     'สาขาวิชาเอเชียตะวันออกเฉียงใต้ศึกษา',
-    'สาขาวิชารัสเซียและยูเรเชียศึกษา',
-    'สาขาวิชานานาชาติศึกษาและการสื่อสารระดับสากล (IGC)',
-    'สาขาวิชาการสื่อสารเชิงธุรกิจ (BC)'
+    'สาขาวิชาการสื่อสารธุรกิจ',
+    'สาขาวิชานานาชาติศึกษาและการสื่อสารระดับสากล'
   ] },
   { group: 'บัณฑิตศึกษา (ปริญญาโทและเอก)', items: [
     'สาขาวิชาญี่ปุ่นศึกษา',
@@ -238,6 +238,20 @@ var DEPARTMENTS = (function () {
   return all;
 })();
 
+/**
+ * ชื่อเดิมของสาขาวิชาที่เปลี่ยนให้ตรงกับเว็บคณะ (ชื่อเดิม: ชื่อปัจจุบัน)
+ * คำขอเก่ายังเก็บชื่อเดิมไว้ในชีต แต่รายงานและหน้าจอนับรวมเป็นสาขาเดียวกันด้วย canonicalDepartment_()
+ * เปลี่ยนชื่อหน่วยงานครั้งต่อไปให้เพิ่มชื่อเดิมที่นี่เสมอ ไม่เช่นนั้นสถิติจะแยกเป็นสองแถว
+ */
+var DEPARTMENT_ALIASES = {
+  'สาขาวิชาสเปนและลาตินอเมริกันศึกษา': 'สาขาวิชาภาษาสเปนและลาตินอเมริกันศึกษา',
+  'สาขาวิชาภูมิศาสตร์และภูมิสารสนเทศ': 'สาขาวิชาภูมิศาสตร์',
+  'สาขาวิชาการแปลและล่ามในยุคดิจิทัล': 'สาขาวิชาการแปลและการล่ามในยุคดิจิทัล',
+  'สาขาวิชารัสเซียและยูเรเชียศึกษา': 'สาขาวิชารัสเซียและยูเรเซียศึกษา',
+  'สาขาวิชานานาชาติศึกษาและการสื่อสารระดับสากล (IGC)': 'สาขาวิชานานาชาติศึกษาและการสื่อสารระดับสากล',
+  'สาขาวิชาการสื่อสารเชิงธุรกิจ (BC)': 'สาขาวิชาการสื่อสารธุรกิจ'
+};
+
 /** ระดับความเร่งด่วน คำนวณจากจำนวนวันก่อนกำหนดส่ง */
 var PRIORITY = {
   URGENT: { key: 'URGENT', label: 'ด่วนมาก', color: '#dc2626', maxDays: 3 },
@@ -246,7 +260,22 @@ var PRIORITY = {
 };
 
 /** ค่าตั้งต้นของ Settings (แก้ไขได้ในชีต Settings หรือหน้าผู้ดูแลระบบ) */
+/**
+ * วันหยุดราชการที่ไม่นับเป็นวันทำการ (ค่าตั้งต้น ผู้ดูแลระบบแก้ได้ที่หน้าตั้งค่า)
+ * ปี 2570: วันหยุดประจำปีตามประกาศสำนักนายกรัฐมนตรี และวันชดเชยที่ตรงกับประกาศวันหยุดธนาคาร (ธปท. 37/2569)
+ * ณ วันที่จัดทำยังไม่พบมติ ครม. ของปี 2570 จึงต้องตรวจอีกครั้งเมื่อมีมติ (วันพืชมงคลและวันหยุดพิเศษยังไม่ประกาศ)
+ */
+var DEFAULT_HOLIDAYS = [
+  '31/12/2569 วันสิ้นปี', '1/1/2570 วันขึ้นปีใหม่', '22/2/2570 ชดเชยวันมาฆบูชา', '6/4/2570 วันจักรี',
+  '13/4/2570 วันสงกรานต์', '14/4/2570 วันสงกรานต์', '15/4/2570 วันสงกรานต์', '4/5/2570 วันฉัตรมงคล',
+  '20/5/2570 วันวิสาขบูชา', '3/6/2570 วันเฉลิมพระชนมพรรษาสมเด็จพระราชินี', '19/7/2570 วันเข้าพรรษา',
+  '28/7/2570 วันเฉลิมพระชนมพรรษาพระบาทสมเด็จพระเจ้าอยู่หัว', '12/8/2570 วันแม่แห่งชาติ',
+  '13/10/2570 วันนวมินทรมหาราช', '25/10/2570 ชดเชยวันปิยมหาราช', '6/12/2570 ชดเชยวันพ่อแห่งชาติ',
+  '10/12/2570 วันรัฐธรรมนูญ', '31/12/2570 วันสิ้นปี'
+].join('\n');
+
 var DEFAULT_SETTINGS = {
+  holidays: DEFAULT_HOLIDAYS,
   revisionLimit: '3',
   minLeadDays: '7',
   slaFirstDraftDays: '5',
@@ -506,6 +535,35 @@ function unb64url_(s) {
   return Utilities.newBlob(Utilities.base64DecodeWebSafe(padded)).getDataAsString();
 }
 
+/**
+ * อ่านรายการวันหยุด บรรทัดละวัน เช่น "31/12/2569 วันสิ้นปี" (ปี พ.ศ. หรือ ค.ศ. ก็ได้ หรือ 2026-12-31)
+ * คืน { days: [{ iso, name }] เรียงตามวัน ไม่ซ้ำ, bad: [บรรทัดที่อ่านไม่ได้] }
+ */
+function parseHolidays_(text) {
+  var seen = {};
+  var bad = [];
+  String(text === null || text === undefined ? '' : text).split(/\r?\n/).forEach(function (raw) {
+    var line = raw.trim();
+    if (!line) return;
+    var m = /^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})(?:\s+(.*))?$/.exec(line);
+    var iso = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:\s+(.*))?$/.exec(line);
+    var y = m ? +m[3] : (iso ? +iso[1] : 0);
+    var mo = m ? +m[2] : (iso ? +iso[2] : 0);
+    var d = m ? +m[1] : (iso ? +iso[3] : 0);
+    if (y > 2400) y -= 543;
+    var dt = new Date(y, mo - 1, d);
+    if (y < 2000 || y > 2200 || dt.getMonth() !== mo - 1 || dt.getDate() !== d) { bad.push(line); return; }
+    seen[y + '-' + ('0' + mo).slice(-2) + '-' + ('0' + d).slice(-2)] = truncate_((m ? m[4] : iso[4]) || '', 80) || 'วันหยุด';
+  });
+  return { days: Object.keys(seen).sort().map(function (k) { return { iso: k, name: seen[k] }; }), bad: bad };
+}
+
+/** ชื่อหน่วยงานปัจจุบัน (คำขอเก่าที่เก็บชื่อเดิมไว้จะนับรวมกับชื่อใหม่) */
+function canonicalDepartment_(name) {
+  var d = str_(name);
+  return Object.prototype.hasOwnProperty.call(DEPARTMENT_ALIASES, d) ? DEPARTMENT_ALIASES[d] : d;
+}
+
 /** HMAC-SHA256 คืนค่าเป็น base64url */
 function hmac_(message, key) {
   var bytes = Utilities.computeHmacSha256Signature(String(message), String(key));
@@ -618,6 +676,19 @@ function sanitizeSetting_(key, value) {
     if (b === 'true' || b === '1' || b === 'yes') return 'true';
     if (b === 'false' || b === '0' || b === 'no' || b === '') return 'false';
     throw appError_('ค่าของ ' + key + ' ต้องเป็น true หรือ false เท่านั้น');
+  }
+
+  if (key === 'holidays') {
+    var parsed = parseHolidays_(value);
+    if (parsed.bad.length) {
+      throw appError_('อ่านวันหยุดไม่ได้: ' + parsed.bad.slice(0, 3).join(' และ ') +
+        ' ให้พิมพ์บรรทัดละวัน เช่น 31/12/2569 วันสิ้นปี');
+    }
+    if (parsed.days.length > 200) throw appError_('ใส่วันหยุดได้ไม่เกิน 200 วัน กรุณาลบวันหยุดของปีเก่าออก');
+    return parsed.days.map(function (h) {
+      var p = h.iso.split('-');
+      return (+p[2]) + '/' + (+p[1]) + '/' + (+p[0] + 543) + ' ' + h.name;
+    }).join('\n');
   }
 
   if (key === 'notifyEmails') {
@@ -1679,7 +1750,15 @@ function createRequest_(payload) {
   var designer = requesterDesigner_(pick_(payload, 'designerId', ''));
   var pooled = !designer && str_(pick_(payload, 'designerId', '')) === DESIGNER_POOL;
 
+  // รหัสการส่งจากหน้าเว็บ: เซิร์ฟเวอร์บันทึกแล้วแต่คำตอบหายระหว่างทาง กดส่งซ้ำต้องได้คำขอใบเดิม ไม่ใช่ใบใหม่
+  var submitKey = str_(pick_(payload, 'submitKey', ''));
+  submitKey = /^[A-Za-z0-9-]{20,64}$/.test(submitKey) ? 'submitted:' + submitKey : '';
+
   return withLock_(function () {
+    var cache = CacheService.getScriptCache();
+    var previous = submitKey ? cache.get(submitKey) : null;
+    if (previous) return JSON.parse(previous);
+
     var jobId = newJobId_();
     var folder = createJobFolder_(jobId, data.projectName);
     var now = nowIso_();
@@ -1752,7 +1831,7 @@ function createRequest_(payload) {
       logTimeline_(jobId, data.requesterName, 'ASSIGN', '', '', 'ผู้ขอเลือกให้ฝ่ายฯ จัดสรรผู้ออกแบบให้');
     }
 
-    return {
+    var result = {
       jobId: jobId,
       trackToken: row.trackToken,
       designerName: designer ? designer.name : '',
@@ -1761,6 +1840,8 @@ function createRequest_(payload) {
       maxFileMB: getSettingInt_('maxFileMB', 10),
       allowedFileTypes: getSetting_('allowedFileTypes', DEFAULT_SETTINGS.allowedFileTypes)
     };
+    if (submitKey) cache.put(submitKey, JSON.stringify(result), 21600);
+    return result;
   });
 }
 
@@ -1845,16 +1926,19 @@ function sortByTime_(rows, key) {
 
 /* ------------------------------------------- กำหนดส่งร่างแรก (SLA) */
 
-/** บวกวันทำการ (ข้ามเสาร์ อาทิตย์ ไม่นับวันหยุดนักขัตฤกษ์) */
+/** บวกวันทำการ (ข้ามเสาร์ อาทิตย์ และวันหยุดราชการในหน้าตั้งค่า) */
 function addBusinessDays_(date, days) {
   var d = startOfDay_(date);
   if (!d) return null;
+  var off = {};
+  parseHolidays_(getSettings_().holidays).days.forEach(function (h) { off[h.iso] = true; });
   var added = 0;
   var guard = 0;
   while (added < days && guard < 400) {
     d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
     var w = d.getDay();
-    if (w !== 0 && w !== 6) added++;
+    var iso = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+    if (w !== 0 && w !== 6 && !off[iso]) added++;
     guard++;
   }
   return d;
@@ -2153,7 +2237,7 @@ function getPublicView_(jobId, email, token) {
     priority: priorityInfo_(livePriority_(req)).label,
     projectName: req.projectName,
     requesterName: req.requesterName,
-    department: req.department,
+    department: canonicalDepartment_(req.department),
     designer: publicDesignerOf_(req.assignedTo),
     createdAt: str_(req.createdAt),
     dueDate: str_(req.dueDate),
@@ -2543,9 +2627,11 @@ function resetAllRequests_(actor) {
  * รายการคำขอสำหรับหน้าเจ้าหน้าที่
  * filter: { status, priority, q, from, to, assignedTo }
  */
-function listRequests_(filter) {
+function listRequests_(filter, options) {
   var f = filter || {};
+  // คิวงานแสดงเฉพาะชีตหลัก ส่วนรายงาน (includeArchive) ต้องรวมงานที่ย้ายไปเก็บถาวรให้ตรงกับแดชบอร์ด
   var rows = readAll_(SHEET.REQUESTS);
+  if (options && options.includeArchive) rows = rows.concat(readArchive_(SHEET.REQUESTS));
   var status = str_(f.status).toUpperCase();
   var priority = str_(f.priority).toUpperCase();
   var q = str_(f.q).toLowerCase();
@@ -2611,7 +2697,7 @@ function listRowView_(r, lastReplyAt) {
     requesterName: str_(r.requesterName),
     requesterEmail: str_(r.requesterEmail),
     requesterPhone: phoneOut_(r.requesterPhone),
-    department: str_(r.department),
+    department: canonicalDepartment_(r.department),
     projectName: str_(r.projectName),
     dueDate: str_(r.dueDate),
     eventDate: str_(r.eventDate),
@@ -2876,7 +2962,7 @@ function listAssetLibrary_(filter) {
       if (!found) return false;
     }
     if (q) {
-      var hay = [r.jobId, r.projectName, r.department, r.requesterName].join(' ').toLowerCase();
+      var hay = [r.jobId, r.projectName, canonicalDepartment_(r.department), r.requesterName].join(' ').toLowerCase();
       if (hay.indexOf(q) < 0) return false;
     }
     return true;
@@ -2893,7 +2979,7 @@ function listAssetLibrary_(filter) {
     return {
       jobId: r.jobId,
       projectName: r.projectName,
-      department: r.department,
+      department: canonicalDepartment_(r.department),
       deliveredAt: str_(r.deliveredAt),
       folderUrl: str_(r.folderUrl),
       media: items.map(function (it) { return str_(it.mediaLabel); }).join(', '),
@@ -3326,6 +3412,8 @@ function sendApprovalToStaffEmail_(req) {
 function dailyReminder() {
   // ฟังก์ชันนี้เรียกผ่านเบราว์เซอร์ได้ (ทริกเกอร์ต้องใช้ชื่อสาธารณะ) จึงส่งได้วันละครั้งเท่านั้น กันการส่งซ้ำรบกวนเจ้าหน้าที่
   if (isBackupMode_()) return; // Cloudflare ส่งสรุปประจำวันแทนแล้ว
+  // Apps Script เป็นระบบหลักเอง (ช่วงสลับกลับ) ก็ยังต้องมีสำเนารายสัปดาห์ บน Cloudflare คำสั่งนี้ไม่ทำอะไร
+  try { runWeeklyBackup_(); } catch (err) { console.error('สำเนารายสัปดาห์ไม่สำเร็จ: ' + err.message); }
   var sentOn = nowIso_().substring(0, 10);
   if (getProp_(PROP.DAILY_SENT_ON) === sentOn) return;
   var to = staffRecipients_();
@@ -3451,7 +3539,6 @@ function buildBriefPrompt_(full) {
     'เลขที่คำขอ: ' + str_(r.jobId),
     'ชื่อโครงการ/กิจกรรม: ' + str_(r.projectName),
     'หน่วยงานผู้ขอ: ' + str_(r.department),
-    'ผู้ประสานงาน: ' + str_(r.requesterName),
     'วันจัดกิจกรรม: ' + (str_(r.eventDate) ? formatThaiDate_(r.eventDate) : 'ไม่ได้ระบุ'),
     'กำหนดใช้งานชิ้นงาน: ' + formatThaiDate_(r.dueDate),
     'ช่องทางเผยแพร่: ' + str_(r.channels),
@@ -4076,7 +4163,7 @@ function getStats_(filter) {
   // นับตามหน่วยงาน
   var deptCount = {};
   for (var q = 0; q < rows.length; q++) {
-    var dept = str_(rows[q].department) || 'ไม่ระบุ';
+    var dept = canonicalDepartment_(rows[q].department) || 'ไม่ระบุ';
     deptCount[dept] = (deptCount[dept] || 0) + 1;
   }
   var byDepartment = Object.keys(deptCount).map(function (label) {
@@ -4227,9 +4314,9 @@ function sdOf_(vals) {
 
 /** ข้อมูลสำหรับส่งออกเป็น CSV (รายงานประจำปี) */
 function exportRows_(filter) {
-  var rows = listRequests_(filter || {});
+  var rows = listRequests_(filter || {}, { includeArchive: true });
   var media = {};
-  var items = readAll_(SHEET.DELIVERABLES);
+  var items = readAll_(SHEET.DELIVERABLES).concat(readArchive_(SHEET.DELIVERABLES));
   for (var i = 0; i < items.length; i++) {
     var id = str_(items[i].jobId);
     var label = str_(items[i].mediaLabel) + (int_(items[i].quantity) > 1 ? ' x' + int_(items[i].quantity) : '');
@@ -4241,10 +4328,10 @@ function exportRows_(filter) {
     .concat(FEEDBACK_ITEMS.map(function (it) { return 'คะแนน' + it.label; }))
     .concat(['ความเห็นผู้ขอ']);
   var feedback = {};
-  var fb = readAll_(SHEET.FEEDBACK);
+  var fb = readAll_(SHEET.FEEDBACK).concat(readArchive_(SHEET.FEEDBACK));
   for (var f = 0; f < fb.length; f++) feedback[str_(fb[f].jobId)] = fb[f];
   var itemsByJob = {};
-  var fi = readAll_(SHEET.FEEDBACK_ITEMS);
+  var fi = readAll_(SHEET.FEEDBACK_ITEMS).concat(readArchive_(SHEET.FEEDBACK_ITEMS));
   for (var g = 0; g < fi.length; g++) itemsByJob[str_(fi[g].jobId)] = fi[g];
   var body = rows.map(function (r) {
     var rating = feedback[str_(r.jobId)];
@@ -4383,6 +4470,7 @@ function bootstrapData_() {
     mediaTypes: MEDIA_TYPES,
     departments: DEPARTMENTS,
     departmentGroups: DEPARTMENT_GROUPS,
+    departmentAliases: DEPARTMENT_ALIASES,
     channels: CHANNELS,
     statusFlow: STATUS_FLOW.map(function (k) {
       return { key: k, label: STATUS[k].label, en: STATUS[k].en, step: STATUS[k].step };
@@ -4391,6 +4479,7 @@ function bootstrapData_() {
       return { key: k, label: STATUS[k].label, color: STATUS[k].color, icon: STATUS[k].icon };
     }),
     resourceCategories: RESOURCE_CATEGORIES,
+    hasResources: listResources_(false).length > 0,
     designers: listDesigners_(false).map(designerPublic_),
     designerPalette: DESIGNER_COLORS,
     settings: {
@@ -4426,9 +4515,24 @@ function bumpSubmitRate_(email) {
   cache.put(key, String(int_(cache.get(key), 0) + 1), 3600);
 }
 
+/**
+ * กันโปรแกรมกรอกแบบฟอร์มอัตโนมัติ: ช่องลวงที่คนมองไม่เห็นต้องว่าง และคนกรอกครบใน 3 วินาทีไม่ได้
+ * บอกเหตุผลเสมอ เผื่อเป็นคนจริงที่เบราว์เซอร์เติมข้อมูลให้ (หน้าเว็บรุ่นเก่าไม่ส่งค่านี้มา ถือว่าผ่าน)
+ */
+function checkNotBot_(payload) {
+  if (str_(pick_(payload, 'confirmCode', ''))) {
+    throw appError_('ระบบตรวจพบการกรอกอัตโนมัติ กรุณารีเฟรชหน้าแล้วกรอกใหม่ หรือติดต่อฝ่ายสื่อสารองค์กร');
+  }
+  var ms = payload ? payload.fillMs : undefined;
+  if (typeof ms === 'number' && ms < 3000) {
+    throw appError_('ส่งแบบฟอร์มเร็วเกินไป กรุณาตรวจข้อมูลแล้วกดส่งอีกครั้ง');
+  }
+}
+
 /** ยื่นคำขอใหม่ (ขั้นตอนที่ 1) */
 function apiSubmitRequest(payload) {
   return respond_(function () {
+    checkNotBot_(payload);
     var email = pick_(payload, 'requesterEmail', '');
     checkSubmitRate_(email);
     var result = createRequest_(payload);
@@ -4588,7 +4692,7 @@ function adminJobView_(jobId) {
       requesterName: str_(r.requesterName),
       requesterEmail: str_(r.requesterEmail),
       requesterPhone: phoneOut_(r.requesterPhone),
-      department: str_(r.department),
+      department: canonicalDepartment_(r.department),
       lineId: str_(r.lineId),
       projectName: str_(r.projectName),
       eventDate: str_(r.eventDate),
@@ -4891,6 +4995,47 @@ function apiAdminExport(token, filter) {
   return respond_(function () {
     requireAuth_(token);
     return exportRows_(filter);
+  });
+}
+
+/** ข้อมูลดิบของสุขภาพระบบ บน Cloudflare ถูกแทนด้วย overrides.js (Apps Script เป็นระบบหลักเองจึงไม่มีคิวสำรอง) */
+function healthData_() { return { mailErrors: [], pending: 0, stuckMinutes: 0, lastError: '', backupAt: '', backupLate: false }; }
+function clearMailErrors_() {}
+
+/** สิ่งที่เจ้าหน้าที่ควรรู้: อีเมลส่งไม่ถึง สำรองค้าง สำเนารายสัปดาห์ขาด และยังไม่ใส่วันหยุดปีหน้า */
+function apiAdminHealth(token) {
+  return respond_(function () {
+    requireAuth_(token);
+    var h = healthData_();
+    var warnings = [];
+    if (h.stuckMinutes >= 30) {
+      warnings.push({ key: 'sync', title: 'ข้อมูลและอีเมลค้างส่งมา ' + h.stuckMinutes + ' นาที',
+        detail: 'ผู้ขออาจยังไม่ได้รับอีเมล ระบบลองส่งใหม่เองทุก 5 นาที ถ้าเกิน 1 ชั่วโมงให้ผู้ดูแลระบบเปิดหน้า /setup' +
+          (h.lastError ? ' (' + h.lastError + ')' : '') });
+    }
+    if (h.backupLate) {
+      warnings.push({ key: 'backup', title: 'ไม่ได้ทำสำเนารายสัปดาห์เกิน 10 วัน',
+        detail: 'สำเนาล่าสุด ' + (h.backupAt || 'ยังไม่มี') + ' ให้ผู้ดูแลระบบตรวจว่า Apps Script เป็นรุ่นล่าสุด' });
+    }
+    // เริ่มเตือนตั้งแต่เดือนพฤศจิกายน เพราะงานปลายปีนับวันทำการข้ามปี
+    var now = new Date();
+    var next = now.getFullYear() + 1;
+    if (now.getMonth() >= 10 && !parseHolidays_(getSettings_().holidays).days.some(function (d) {
+      return d.iso.indexOf(next + '-') === 0;
+    })) {
+      warnings.push({ key: 'holidays', title: 'ยังไม่มีวันหยุดราชการของปี ' + (next + 543),
+        detail: 'กำหนดส่งร่างแรกจะนับวันหยุดเป็นวันทำการ ให้ผู้ดูแลระบบเพิ่มที่แท็บตั้งค่า' });
+    }
+    return { warnings: warnings, mailErrors: h.mailErrors, backupAt: h.backupAt };
+  });
+}
+
+/** เจ้าหน้าที่ติดต่อผู้รับทางอื่นแล้ว นำรายการอีเมลที่ส่งไม่สำเร็จออกจากแถบเตือน */
+function apiAdminClearMailErrors(token) {
+  return respond_(function () {
+    requireAuth_(token);
+    clearMailErrors_();
+    return true;
   });
 }
 
@@ -6273,6 +6418,7 @@ function bridgeDrive_(op) {
 function bridgeBatch_(ops) {
   return withLock_(function () {
     var mailErrors = [];
+    var sentMail = CacheService.getScriptCache();
     var touchedArchive = false;
     for (var i = 0; i < ops.length; i++) {
       var op = ops[i] || {};
@@ -6281,8 +6427,12 @@ function bridgeBatch_(ops) {
       else if (op.t === 'prop') bridgeProp_(op);
       else if (op.t === 'drive') bridgeDrive_(op);
       else if (op.t === 'mail') {
+        // Cloudflare ส่งชุดเดิมซ้ำเมื่อคำตอบของเราไปไม่ถึง (หมดเวลา) อีเมลที่ส่งไปแล้วต้องไม่ส่งอีก
+        var sentKey = str_(op.id) ? 'bm:' + str_(op.id) : '';
+        if (sentKey && sentMail.get(sentKey)) continue;
         try {
           MailApp.sendEmail(op.m);
+          if (sentKey) sentMail.put(sentKey, '1', 21600);
         } catch (err) {
           mailErrors.push({ to: str_(op.m && op.m.to), subject: str_(op.m && op.m.subject), error: String(err && err.message || err) });
         }
@@ -6337,10 +6487,48 @@ function bridgeIo_(kind, a) {
     result = bridgeSpareFolders_(int_(a.count, 5));
   } else if (kind === 'cleanup') {
     result = { trashed: bridgeCleanupStaging_() };
+  } else if (kind === 'weeklyBackup') {
+    result = weeklyBackup_();
   } else {
     return { ok: false, error: 'ไม่รู้จักงาน ' + kind };
   }
   return { ok: true, result: result };
+}
+
+/**
+ * สำเนาสเปรดชีตทั้งไฟล์สัปดาห์ละครั้ง เก็บ 8 ฉบับล่าสุด ใช้กู้งานที่เผลอลบ
+ * (ชีตสำรองปกติลบตามระบบหลักทันที) เรียกซ้ำในสัปดาห์เดียวกันได้ ไม่สร้างฉบับซ้ำ
+ */
+var WEEKLY_KEEP = 8;
+
+function runWeeklyBackup_() { weeklyBackup_(); }
+
+function weeklyBackup_() {
+  var root = null;
+  try { root = DriveApp.getFolderById(getProp_(PROP.ROOT_FOLDER_ID)); } catch (err) { root = null; }
+  var folder = ensureFolder_(root, '_สำเนารายสัปดาห์ (ระบบ)', 'WEEKLY_BACKUP_FOLDER_ID');
+  var now = startOfDay_(new Date());
+  var monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7));
+  var stampText = Utilities.formatDate(monday, APP.TIMEZONE, 'yyyy-MM-dd');
+  var sources = [{ prefix: 'สำเนาฐานข้อมูล ', id: getProp_(PROP.SPREADSHEET_ID) },
+    { prefix: 'สำเนาข้อมูลเก็บถาวร ', id: getProp_(PROP.ARCHIVE_SPREADSHEET_ID) }];
+  withLock_(function () {
+    sources.forEach(function (s) {
+      if (!s.id) return;
+      if (!folder.getFilesByName(s.prefix + stampText).hasNext()) {
+        DriveApp.getFileById(s.id).makeCopy(s.prefix + stampText, folder);
+      }
+      var mine = [];
+      var it = folder.getFiles();
+      while (it.hasNext()) {
+        var f = it.next();
+        if (f.getName().indexOf(s.prefix) === 0) mine.push(f);
+      }
+      mine.sort(function (x, y) { return x.getName() < y.getName() ? 1 : -1; });
+      mine.slice(WEEKLY_KEEP).forEach(function (f) { f.setTrashed(true); });
+    });
+  }, 60000);
+  return { week: stampText, folderUrl: folder.getUrl() };
 }
 
 /** โฟลเดอร์งานเปล่าที่เตรียมไว้ล่วงหน้า ผู้ขอจึงไม่ต้องรอ Drive ตอนยื่นคำขอ */

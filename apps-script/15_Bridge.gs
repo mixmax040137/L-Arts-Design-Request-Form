@@ -262,6 +262,7 @@ function bridgeDrive_(op) {
 function bridgeBatch_(ops) {
   return withLock_(function () {
     var mailErrors = [];
+    var sentMail = CacheService.getScriptCache();
     var touchedArchive = false;
     for (var i = 0; i < ops.length; i++) {
       var op = ops[i] || {};
@@ -270,8 +271,12 @@ function bridgeBatch_(ops) {
       else if (op.t === 'prop') bridgeProp_(op);
       else if (op.t === 'drive') bridgeDrive_(op);
       else if (op.t === 'mail') {
+        // Cloudflare ส่งชุดเดิมซ้ำเมื่อคำตอบของเราไปไม่ถึง (หมดเวลา) อีเมลที่ส่งไปแล้วต้องไม่ส่งอีก
+        var sentKey = str_(op.id) ? 'bm:' + str_(op.id) : '';
+        if (sentKey && sentMail.get(sentKey)) continue;
         try {
           MailApp.sendEmail(op.m);
+          if (sentKey) sentMail.put(sentKey, '1', 21600);
         } catch (err) {
           mailErrors.push({ to: str_(op.m && op.m.to), subject: str_(op.m && op.m.subject), error: String(err && err.message || err) });
         }
@@ -326,10 +331,48 @@ function bridgeIo_(kind, a) {
     result = bridgeSpareFolders_(int_(a.count, 5));
   } else if (kind === 'cleanup') {
     result = { trashed: bridgeCleanupStaging_() };
+  } else if (kind === 'weeklyBackup') {
+    result = weeklyBackup_();
   } else {
     return { ok: false, error: 'ไม่รู้จักงาน ' + kind };
   }
   return { ok: true, result: result };
+}
+
+/**
+ * สำเนาสเปรดชีตทั้งไฟล์สัปดาห์ละครั้ง เก็บ 8 ฉบับล่าสุด ใช้กู้งานที่เผลอลบ
+ * (ชีตสำรองปกติลบตามระบบหลักทันที) เรียกซ้ำในสัปดาห์เดียวกันได้ ไม่สร้างฉบับซ้ำ
+ */
+var WEEKLY_KEEP = 8;
+
+function runWeeklyBackup_() { weeklyBackup_(); }
+
+function weeklyBackup_() {
+  var root = null;
+  try { root = DriveApp.getFolderById(getProp_(PROP.ROOT_FOLDER_ID)); } catch (err) { root = null; }
+  var folder = ensureFolder_(root, '_สำเนารายสัปดาห์ (ระบบ)', 'WEEKLY_BACKUP_FOLDER_ID');
+  var now = startOfDay_(new Date());
+  var monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7));
+  var stampText = Utilities.formatDate(monday, APP.TIMEZONE, 'yyyy-MM-dd');
+  var sources = [{ prefix: 'สำเนาฐานข้อมูล ', id: getProp_(PROP.SPREADSHEET_ID) },
+    { prefix: 'สำเนาข้อมูลเก็บถาวร ', id: getProp_(PROP.ARCHIVE_SPREADSHEET_ID) }];
+  withLock_(function () {
+    sources.forEach(function (s) {
+      if (!s.id) return;
+      if (!folder.getFilesByName(s.prefix + stampText).hasNext()) {
+        DriveApp.getFileById(s.id).makeCopy(s.prefix + stampText, folder);
+      }
+      var mine = [];
+      var it = folder.getFiles();
+      while (it.hasNext()) {
+        var f = it.next();
+        if (f.getName().indexOf(s.prefix) === 0) mine.push(f);
+      }
+      mine.sort(function (x, y) { return x.getName() < y.getName() ? 1 : -1; });
+      mine.slice(WEEKLY_KEEP).forEach(function (f) { f.setTrashed(true); });
+    });
+  }, 60000);
+  return { week: stampText, folderUrl: folder.getUrl() };
 }
 
 /** โฟลเดอร์งานเปล่าที่เตรียมไว้ล่วงหน้า ผู้ขอจึงไม่ต้องรอ Drive ตอนยื่นคำขอ */

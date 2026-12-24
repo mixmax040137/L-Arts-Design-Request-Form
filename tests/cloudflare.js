@@ -117,7 +117,7 @@ function makeDo(mod, opts) {
 }
 
 /* ------------------------------------------------------------------ เครือข่ายจำลอง */
-const net = { gas: null, down: false, calls: [], anthropic: null, anthropicCalls: 0 };
+const net = { gas: null, down: false, loseReply: false, calls: [], anthropic: null, anthropicCalls: 0 };
 const realFetch = globalThis.fetch;
 globalThis.fetch = async function (input, init) {
   const url = String(input instanceof Request ? input.url : input);
@@ -128,6 +128,8 @@ globalThis.fetch = async function (input, init) {
     net.calls.push(op);
     if (net.down || !net.gas) return new Response('<html>Service unavailable</html>', { status: 503 });
     const out = net.gas.ctx.doPost({ postData: { contents: body } });
+    // Apps Script ทำงานเสร็จแล้วแต่คำตอบหมดเวลาระหว่างทาง (เคยเกิดบนระบบจริง 1 ธ.ค. 2569 เป็น HTTP 524)
+    if (net.loseReply && op === 'batch') { net.loseReply = false; return new Response('<html>timeout</html>', { status: 524 }); }
     return new Response(out.getContent(), { status: 200, headers: { 'Content-Type': 'application/json' } });
   }
   if (url.indexOf('https://api.anthropic.com/') === 0) {
@@ -569,6 +571,92 @@ test('Apps Script ล่มชั่วคราว: Cloudflare ยังรั�
   eq((await cf.post('/setup/status')).pending, 0, 'ส่งครบหลัง Google กลับมา');
   assert(gas.ctx.getRequest_(sub.data.jobId), 'ข้อมูลไปถึงแล้ว');
   await assertSame(cf, 'หลัง Google กลับมา');
+});
+
+test('คำตอบจาก Apps Script หมดเวลา: ส่งชุดเดิมซ้ำแล้วข้อมูลตรงกัน และอีเมลไม่ส่งซ้ำ', async () => {
+  const { cf, gas } = await paired();
+  const sub = (await cf.api('apiSubmitRequest', payload({ projectName: 'คำตอบหาย' }))).data;
+  await cf.obj.deliver();
+  gas.state.outbox.length = 0;
+  net.loseReply = true;
+  eq((await cf.api('apiFinalizeRequest', sub.jobId, sub.trackToken)).ok, true);
+  const bad = await cf.post('/setup/status');
+  assert(bad.pending > 0, 'Cloudflare ไม่รู้ว่าถึงแล้ว จึงยังเก็บไว้ส่งใหม่');
+  assert(/ขัดข้องชั่วคราว \(HTTP 524\)/.test(bad.lastError), bad.lastError);
+  eq(bad.errorResolved, false);
+  const sent = gas.state.outbox.length;
+  assert(sent >= 2, 'อีเมลยืนยันและอีเมลแจ้งเจ้าหน้าที่ออกไปแล้ว');
+  await new Promise((r) => setTimeout(r, 1100));   // เวลาที่บันทึกละเอียดถึงวินาที
+  await cf.obj.deliver();
+  const good = await cf.post('/setup/status');
+  eq(good.pending, 0);
+  eq(good.errorResolved, true, 'หน้า /setup บอกว่ากลับมาปกติแล้ว');
+  eq(gas.state.outbox.length, sent, 'ส่งชุดเดิมซ้ำแล้วอีเมลต้องไม่ออกเพิ่ม');
+  await assertSame(cf, 'หลังส่งซ้ำ');
+});
+
+test('แถบเตือนเจ้าหน้าที่: อีเมลส่งไม่สำเร็จ ค้างส่งนาน และซ่อนเมื่อจัดการแล้ว', async () => {
+  const { cf, gas } = await paired();
+  const t = (await cf.api('apiLogin', 'pr@arts.tu.ac.th', 'SuperSecret123')).data.token;
+  await cf.obj.deliver();
+  const send = gas.ctx.MailApp.sendEmail;
+  gas.ctx.MailApp.sendEmail = () => { throw new Error('quota'); };
+  const sub = (await cf.api('apiSubmitRequest', payload())).data;
+  await cf.api('apiFinalizeRequest', sub.jobId, sub.trackToken);
+  await cf.obj.deliver();
+  gas.ctx.MailApp.sendEmail = send;
+  let h = (await cf.api('apiAdminHealth', t)).data;
+  assert(h.mailErrors.some((m) => m.to === 'sukanya@arts.tu.ac.th'), 'เห็นว่าใครไม่ได้รับ');
+  eq((await cf.api('apiAdminClearMailErrors', 'bad')).code, 'AUTH');
+  eq((await cf.api('apiAdminClearMailErrors', t)).ok, true);
+  eq((await cf.api('apiAdminHealth', t)).data.mailErrors.length, 0);
+  net.down = true;
+  await cf.api('apiAdminNote', t, sub.jobId, 'ค้าง');
+  cf.obj.store.sql.exec('UPDATE outbox SET at = ?', Date.now() - 45 * 60000);
+  h = (await cf.api('apiAdminHealth', t)).data;
+  net.down = false;
+  assert(h.warnings.some((w) => w.key === 'sync' && /45 นาที/.test(w.title)), JSON.stringify(h.warnings));
+});
+
+test('สำเนารายสัปดาห์: Cloudflare สั่ง Apps Script สัปดาห์ละครั้ง ล้มแล้วลองใหม่ และเตือนถ้าขาดนาน', async () => {
+  const { cf, gas } = await paired();
+  await cf.obj.deliver();
+  const copies = () => Object.values(gas.state.drive.files).filter((f) => f.copyOf && /^สำเนาฐานข้อมูล/.test(f.name)).length;
+  const now = Date.now();
+  net.down = true;
+  await cf.obj.weeklyBackup(now);
+  net.down = false;
+  await cf.obj.weeklyBackup(now + 60000);
+  eq(copies(), 0, 'ล้มแล้วไม่ยิงซ้ำถี่ ๆ');
+  await cf.obj.weeklyBackup(now + 3700000);
+  await cf.obj.weeklyBackup(now + 3 * 3600000);
+  eq(copies(), 1);
+  assert((await cf.post('/setup/status')).backupAt);
+  eq(cf.obj.health().backupLate, false);
+  cf.obj.store.setPropNow('__weekly_backup', JSON.stringify({ since: now - 40 * 86400000, okMs: now - 11 * 86400000 }));
+  eq(cf.obj.health().backupLate, true);
+});
+
+test('จำกัดคำขอใหม่ต่อที่อยู่อินเทอร์เน็ต และผู้เรียกปลอมที่อยู่เองไม่ได้', async () => {
+  const { cf } = await paired();
+  const send = async (ip, i) => (await cf.worker.fetch(new Request(ORIGIN + '/api', { method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'cf-connecting-ip': ip, 'x-client-ip': 'fake' + i },
+    body: JSON.stringify({ fn: 'apiSubmitRequest', args: [payload({ requesterEmail: 'u' + i + '@arts.tu.ac.th' })] }) }), cf.env)).json();
+  let r;
+  for (let i = 0; i < 40; i++) { r = await send('10.0.0.1', i); eq(r.ok, true, i + ' ' + r.error); }
+  r = await send('10.0.0.1', 99);
+  eq(r.ok, false);
+  assert(/เครือข่ายนี้/.test(r.error), r.error);
+  eq((await send('10.0.0.2', 100)).ok, true, 'เครือข่ายอื่นไม่กระทบ');
+  await cf.settle();
+});
+
+test('กดส่งคำขอซ้ำบน Cloudflare ได้ใบเดิม', async () => {
+  const { cf } = await paired();
+  const p = payload({ projectName: 'กดซ้ำ', submitKey: 'c'.repeat(32) });
+  const [a, b] = await Promise.all([cf.api('apiSubmitRequest', p), cf.api('apiSubmitRequest', p)]);
+  eq(a.ok, true, a.error);
+  eq(b.data.jobId, a.data.jobId);
 });
 
 test('ผู้ดูแลระบบกลับมาใช้ Apps Script (failover): แจ้ง Cloudflare ให้หยุดรับข้อมูลทันที แล้วจับคู่ใหม่ได้', async () => {
