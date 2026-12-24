@@ -35,6 +35,8 @@ const TICKET_TTL_MS = 60 * 60000;          // เผื่อเน็ตช้�
 const TICKETS_PER_HOUR = 60;
 /** ส่งไปสำรองได้ไม่เกินกี่ชุดต่อครั้ง (แผนฟรีเรียกออกได้ 50 ครั้งต่อการทำงานหนึ่งครั้ง) ที่เหลือทำต่อในรอบถัดไป */
 const DELIVER_MAX_BATCHES = 20;
+/** คำขอใหม่จากที่อยู่อินเทอร์เน็ตเดียวกันต่อชั่วโมง (ทั้งคณะอาจออกเน็ตด้วยที่อยู่เดียวกัน จึงตั้งไว้กว้าง) */
+const SUBMITS_PER_IP_HOUR = 40;
 const SPARE_MIN = 3;
 const SPARE_TARGET = 8;
 const FOLDER_STATUS_TTL = 10 * 60 * 1000;
@@ -45,7 +47,7 @@ const P = {
   GAS_URL: '__gas_url', SECRET: '__gas_secret', ORIGIN: '__origin', SCHED: '__sched', SPARE: '__spare_folders',
   LAST_OK: '__sync_ok', LAST_ERR: '__sync_err', FAILS: '__sync_fails', MAIL_ERR: '__mail_errors',
   DETACHED: '__detached', ARCHIVE_URL: '__gas_archive_url', SHEET_URL: '__gas_sheet_url', PAIRED_AT: '__paired_at',
-  GUARD: '__setup_guard'
+  GUARD: '__setup_guard', BACKUP: '__weekly_backup'
 };
 /** ค่าที่แต่ละฝั่งเก็บของตัวเอง */
 const NO_MIRROR = new Set(['SPREADSHEET_ID', 'ARCHIVE_SPREADSHEET_ID', 'WEBAPP_URL']);
@@ -102,7 +104,9 @@ async function apiViaWorker(request, stub, url) {
       forward = JSON.stringify(body);
     }
   }
-  return stub.fetch(new Request(request.url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: forward }));
+  return stub.fetch(new Request(request.url, { method: 'POST', headers: {
+    'Content-Type': 'application/json', 'x-client-ip': request.headers.get('cf-connecting-ip') || ''
+  }, body: forward }));
 }
 
 /** ขนาดจริงของข้อมูล base64 (ไม่สร้างสำเนาของข้อความยาว) */
@@ -505,6 +509,7 @@ export class LartsDesign {
       io: (kind, args) => self.ioSync(kind, args),
       takeSpareFolder: () => self.takeSpare(),
       stagedKey: () => s.getProp(P.SECRET) || '',
+      health: () => self.health(),
       precheck: () => !!self.pre,
       precheckDecoded: () => { if (self.pre) self.pre.decoded = true; },
       precheckStop: () => self.precheckStop()
@@ -760,6 +765,7 @@ export class LartsDesign {
     if (s.once && now >= s.once) { s.once = 0; this.saveSched(s); await this.job('workerOnce'); }
     if (!s.tick || now >= s.tick) { s.tick = now + TICK_MS; this.saveSched(s); await this.job('workerTick'); }
     if (bkk.hour >= 8 && s.daily !== bkk.date) { s.daily = bkk.date; this.saveSched(s); await this.job('dailyReminder'); }
+    await this.weeklyBackup(now);
     if (s.clean !== bkk.date) {
       s.clean = bkk.date;
       this.saveSched(s);
@@ -789,7 +795,7 @@ export class LartsDesign {
       }
       if (request.method !== 'POST') return text('Method Not Allowed', 405);
       const body = await readJson(request);
-      if (path === '/api') return json(await this.handleApi(body));
+      if (path === '/api') return json(await this.handleApi(body, request.headers.get('x-client-ip') || ''));
       if (path === '/api/ticket') return json(await this.uploadTicket(body));
       if (path === '/setup/status') return json(this.setupStatus());
       if (path === '/setup/pair') return json(await this.setupPair(body));
@@ -822,7 +828,7 @@ export class LartsDesign {
     return html(out, { 'Cache-Control': 'no-store' });
   }
 
-  async handleApi(body) {
+  async handleApi(body, ip) {
     const fn = String(body.fn || '');
     if (!API_SET.has(fn)) return { ok: false, error: 'ไม่พบคำสั่งนี้ กรุณารีเฟรชหน้า' };
     if (this.detached()) {
@@ -830,7 +836,13 @@ export class LartsDesign {
     }
     if (!this.paired()) return { ok: false, error: 'ระบบยังไม่พร้อมใช้งาน กรุณาติดต่อฝ่ายสื่อสารองค์กร' };
     const args = Array.isArray(body.args) ? body.args : [];
-    return await this.run((app) => app.call(fn, args));
+    const ipKey = fn === 'apiSubmitRequest' && ip ? 'ip|' + ip : '';
+    if (ipKey && !this.budget(ipKey, 0, SUBMITS_PER_IP_HOUR - 1)) {
+      return { ok: false, error: 'มีการยื่นคำขอจากเครือข่ายนี้จำนวนมากในหนึ่งชั่วโมง กรุณารอสักครู่แล้วลองใหม่ หรือติดต่อฝ่ายสื่อสารองค์กร' };
+    }
+    const out = await this.run((app) => app.call(fn, args));
+    if (ipKey && out && out.ok) this.budget(ipKey, 1, Infinity);   // นับเฉพาะที่ยื่นสำเร็จ
+    return out;
   }
 
   /* ---------- อัปโหลดไฟล์: ตรวจสิทธิ์ก่อน แล้วให้เบราว์เซอร์ส่งไฟล์ตรงไป Apps Script ---------- */
@@ -861,7 +873,8 @@ export class LartsDesign {
   }
 
   /** โควตาใบอนุญาตในหน่วยความจำ (พอสำหรับกันการส่งไฟล์ท่วม รีเซ็ตเมื่อ Durable Object เริ่มใหม่) */
-  ticketBudget(key, n) {
+  ticketBudget(key, n) { return this.budget(key, n, TICKETS_PER_HOUR); }
+  budget(key, n, max) {
     const now = Date.now();
     const e = this.ticketUse.get(key);
     if (!e || now - e.at > 3600000) {
@@ -869,9 +882,9 @@ export class LartsDesign {
         for (const [k, v] of this.ticketUse) if (now - v.at > 3600000) this.ticketUse.delete(k);
       }
       this.ticketUse.set(key, { at: now, n });
-      return n <= TICKETS_PER_HOUR;
+      return n <= max;
     }
-    if (e.n + n > TICKETS_PER_HOUR) return false;
+    if (e.n + n > max) return false;
     e.n += n;
     return true;
   }
@@ -1008,6 +1021,41 @@ export class LartsDesign {
     }
   }
 
+  /** ข้อมูลสำหรับแถบเตือนในหน้าเจ้าหน้าที่ (apiAdminHealth) */
+  health() {
+    const s = this.store;
+    let mailErrors = [];
+    try { mailErrors = JSON.parse(s.getProp(P.MAIL_ERR) || '[]'); } catch (e) { mailErrors = []; }
+    const oldest = (s.rows('SELECT MIN(at) AS at FROM outbox')[0] || {}).at;
+    const b = this.backup();
+    return {
+      mailErrors: mailErrors.slice(-10).reverse(),
+      pending: s.outboxCount(),
+      stuckMinutes: oldest ? Math.floor((Date.now() - oldest) / 60000) : 0,
+      lastError: Number(s.getProp(P.FAILS) || 0) > 0 ? s.getProp(P.LAST_ERR) || '' : '',
+      backupAt: b.at || '',
+      backupLate: !!b.since && Date.now() - (b.okMs || b.since) > 10 * 86400000
+    };
+  }
+
+  backup() {
+    try { const b = JSON.parse(this.store.getProp(P.BACKUP) || '{}'); return b && typeof b === 'object' ? b : {}; } catch (e) { return {}; }
+  }
+
+  /** สำเนารายสัปดาห์: ทำเมื่อชีตสำรองตรงกับระบบหลักแล้ว ไม่สำเร็จลองใหม่ทุกชั่วโมง */
+  async weeklyBackup(now) {
+    const b = this.backup();
+    const day = new Date(now + 7 * 3600000);
+    const week = new Date(day.getTime() - ((day.getUTCDay() + 6) % 7) * 86400000).toISOString().slice(0, 10);
+    if (b.week === week || (b.tryMs && now - b.tryMs < 3600000) || this.store.outboxCount() > 0) return;
+    b.since = b.since || now;
+    b.tryMs = now;
+    this.store.setPropNow(P.BACKUP, JSON.stringify(b));
+    const r = await this.gas({ op: 'io', kind: 'weeklyBackup', args: {} }, 300000);
+    if (!r.ok) { console.error('สำเนารายสัปดาห์ไม่สำเร็จ:', r.error); return; }
+    this.store.setPropNow(P.BACKUP, JSON.stringify(Object.assign(b, { week, okMs: now, at: stamp() })));
+  }
+
   setupStatus() {
     const s = this.store;
     const url = s.getProp(P.GAS_URL) || '';
@@ -1025,6 +1073,7 @@ export class LartsDesign {
       // ส่งสำเร็จหลังจากข้อผิดพลาดนั้นแล้ว (ทั้งสองค่าขึ้นต้นด้วยเวลาไทยรูปแบบเดียวกัน)
       errorResolved: String(s.getProp(P.LAST_OK) || '') > String(s.getProp(P.LAST_ERR) || '').slice(0, 19),
       mailErrors,
+      backupAt: this.backup().at || '',
       version: this.app.version
     };
   }

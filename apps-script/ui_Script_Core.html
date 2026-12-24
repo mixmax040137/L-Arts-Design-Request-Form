@@ -240,6 +240,23 @@ var App = (function () {
     document.getElementById('flow-steps').innerHTML = html;
   }
 
+  /** แจ้งการใช้ข้อมูลส่วนบุคคล ณ จุดที่เก็บข้อมูล ข้อความต้องตรงกับที่ระบบทำจริง (ดู buildBriefPrompt_ และ publicWorkload_) */
+  function renderPrivacy() {
+    var mail = esc(cfg.settings.contactEmail);
+    document.getElementById('privacy-text').innerHTML = '<ul>' +
+      '<li>เก็บชื่อ อีเมล หน่วยงาน และเบอร์โทรหรือไอดีไลน์ถ้าท่านกรอก เพื่อติดต่อเรื่องงานนี้ ส่งอีเมลแจ้งสถานะ และจัดทำรายงานผลการให้บริการ</li>' +
+      '<li>ผู้ที่เห็นข้อมูลติดต่อคือเจ้าหน้าที่ฝ่ายสื่อสารองค์กรและผู้ดูแลระบบ คิวงานสาธารณะแสดงเฉพาะชื่อโครงการ กำหนดใช้งาน สถานะ และผู้ออกแบบ</li>' +
+      '<li>ข้อมูลเก็บบนบริการของ Google และ Cloudflare รายละเอียดงานอาจใช้ AI (Claude) ช่วยสรุป โดยระบบไม่ส่งชื่อ อีเมล เบอร์โทร และไอดีไลน์ในช่องติดต่อไปด้วย</li>' +
+      '<li>ขอดู แก้ไข หรือลบข้อมูลของท่านได้ที่ <a href="mailto:' + mail + '">' + mail + '</a></li></ul>' +
+      '<a href="https://tu.ac.th/pdpa/" target="_blank" rel="noopener">นโยบายคุ้มครองข้อมูลส่วนบุคคลของมหาวิทยาลัยธรรมศาสตร์</a>';
+  }
+
+  /** คลังไฟล์ CI ยังว่าง: ซ่อนทางเข้าไว้ก่อน ผู้ขอจะได้ไม่เจอหน้าว่าง */
+  function toggleCi(has) {
+    var els = document.querySelectorAll('.needs-ci');
+    for (var i = 0; i < els.length; i++) els[i].classList.toggle('d-none', !has);
+  }
+
   function renderTerms() {
     var s = cfg.settings;
     var html =
@@ -277,6 +294,8 @@ var App = (function () {
       cfg = data;
       renderFlowSteps();
       renderTerms();
+      renderPrivacy();
+      toggleCi(cfg.hasResources);
       Form.init(cfg);
       var session = Admin.init();
       loading(false);
@@ -326,12 +345,13 @@ var App = (function () {
     if (!cfg || !settings) return;
     cfg.settings = settings;
     renderTerms();
+    renderPrivacy();
     Form.applySettings(settings);
   }
 
   return {
     init: init, api: api, go: go, toast: toast, loading: loading, prompt: prompt,
-    esc: esc, nl2br: nl2br, thaiDate: thaiDate, shortDate: shortDate, todayStr: todayStr,
+    toggleCi: toggleCi, esc: esc, nl2br: nl2br, thaiDate: thaiDate, shortDate: shortDate, todayStr: todayStr,
     daysUntil: daysUntil, bytes: bytes, showGuide: showGuide, applySettings: applySettings,
     setDesigners: setDesigners,
     getCfg: function () { return cfg; },
@@ -403,6 +423,7 @@ var Library = (function () {
     App.api('apiResources').then(function (data) {
       loading = false;
       items = data.items;
+      App.toggleCi(items.length > 0);
       render();
     }).catch(function (err) {
       loading = false;

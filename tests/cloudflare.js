@@ -595,6 +595,62 @@ test('คำตอบจาก Apps Script หมดเวลา: ส่งช�
   await assertSame(cf, 'หลังส่งซ้ำ');
 });
 
+test('แถบเตือนเจ้าหน้าที่: อีเมลส่งไม่สำเร็จ ค้างส่งนาน และซ่อนเมื่อจัดการแล้ว', async () => {
+  const { cf, gas } = await paired();
+  const t = (await cf.api('apiLogin', 'pr@arts.tu.ac.th', 'SuperSecret123')).data.token;
+  await cf.obj.deliver();
+  const send = gas.ctx.MailApp.sendEmail;
+  gas.ctx.MailApp.sendEmail = () => { throw new Error('quota'); };
+  const sub = (await cf.api('apiSubmitRequest', payload())).data;
+  await cf.api('apiFinalizeRequest', sub.jobId, sub.trackToken);
+  await cf.obj.deliver();
+  gas.ctx.MailApp.sendEmail = send;
+  let h = (await cf.api('apiAdminHealth', t)).data;
+  assert(h.mailErrors.some((m) => m.to === 'sukanya@arts.tu.ac.th'), 'เห็นว่าใครไม่ได้รับ');
+  eq((await cf.api('apiAdminClearMailErrors', 'bad')).code, 'AUTH');
+  eq((await cf.api('apiAdminClearMailErrors', t)).ok, true);
+  eq((await cf.api('apiAdminHealth', t)).data.mailErrors.length, 0);
+  net.down = true;
+  await cf.api('apiAdminNote', t, sub.jobId, 'ค้าง');
+  cf.obj.store.sql.exec('UPDATE outbox SET at = ?', Date.now() - 45 * 60000);
+  h = (await cf.api('apiAdminHealth', t)).data;
+  net.down = false;
+  assert(h.warnings.some((w) => w.key === 'sync' && /45 นาที/.test(w.title)), JSON.stringify(h.warnings));
+});
+
+test('สำเนารายสัปดาห์: Cloudflare สั่ง Apps Script สัปดาห์ละครั้ง ล้มแล้วลองใหม่ และเตือนถ้าขาดนาน', async () => {
+  const { cf, gas } = await paired();
+  await cf.obj.deliver();
+  const copies = () => Object.values(gas.state.drive.files).filter((f) => f.copyOf && /^สำเนาฐานข้อมูล/.test(f.name)).length;
+  const now = Date.now();
+  net.down = true;
+  await cf.obj.weeklyBackup(now);
+  net.down = false;
+  await cf.obj.weeklyBackup(now + 60000);
+  eq(copies(), 0, 'ล้มแล้วไม่ยิงซ้ำถี่ ๆ');
+  await cf.obj.weeklyBackup(now + 3700000);
+  await cf.obj.weeklyBackup(now + 3 * 3600000);
+  eq(copies(), 1);
+  assert((await cf.post('/setup/status')).backupAt);
+  eq(cf.obj.health().backupLate, false);
+  cf.obj.store.setPropNow('__weekly_backup', JSON.stringify({ since: now - 40 * 86400000, okMs: now - 11 * 86400000 }));
+  eq(cf.obj.health().backupLate, true);
+});
+
+test('จำกัดคำขอใหม่ต่อที่อยู่อินเทอร์เน็ต และผู้เรียกปลอมที่อยู่เองไม่ได้', async () => {
+  const { cf } = await paired();
+  const send = async (ip, i) => (await cf.worker.fetch(new Request(ORIGIN + '/api', { method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'cf-connecting-ip': ip, 'x-client-ip': 'fake' + i },
+    body: JSON.stringify({ fn: 'apiSubmitRequest', args: [payload({ requesterEmail: 'u' + i + '@arts.tu.ac.th' })] }) }), cf.env)).json();
+  let r;
+  for (let i = 0; i < 40; i++) { r = await send('10.0.0.1', i); eq(r.ok, true, i + ' ' + r.error); }
+  r = await send('10.0.0.1', 99);
+  eq(r.ok, false);
+  assert(/เครือข่ายนี้/.test(r.error), r.error);
+  eq((await send('10.0.0.2', 100)).ok, true, 'เครือข่ายอื่นไม่กระทบ');
+  await cf.settle();
+});
+
 test('กดส่งคำขอซ้ำบน Cloudflare ได้ใบเดิม', async () => {
   const { cf } = await paired();
   const p = payload({ projectName: 'กดซ้ำ', submitKey: 'c'.repeat(32) });

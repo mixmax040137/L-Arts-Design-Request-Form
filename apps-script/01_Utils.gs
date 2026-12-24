@@ -185,6 +185,29 @@ function unb64url_(s) {
   return Utilities.newBlob(Utilities.base64DecodeWebSafe(padded)).getDataAsString();
 }
 
+/**
+ * อ่านรายการวันหยุด บรรทัดละวัน เช่น "31/12/2569 วันสิ้นปี" (ปี พ.ศ. หรือ ค.ศ. ก็ได้ หรือ 2026-12-31)
+ * คืน { days: [{ iso, name }] เรียงตามวัน ไม่ซ้ำ, bad: [บรรทัดที่อ่านไม่ได้] }
+ */
+function parseHolidays_(text) {
+  var seen = {};
+  var bad = [];
+  String(text === null || text === undefined ? '' : text).split(/\r?\n/).forEach(function (raw) {
+    var line = raw.trim();
+    if (!line) return;
+    var m = /^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})(?:\s+(.*))?$/.exec(line);
+    var iso = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:\s+(.*))?$/.exec(line);
+    var y = m ? +m[3] : (iso ? +iso[1] : 0);
+    var mo = m ? +m[2] : (iso ? +iso[2] : 0);
+    var d = m ? +m[1] : (iso ? +iso[3] : 0);
+    if (y > 2400) y -= 543;
+    var dt = new Date(y, mo - 1, d);
+    if (y < 2000 || y > 2200 || dt.getMonth() !== mo - 1 || dt.getDate() !== d) { bad.push(line); return; }
+    seen[y + '-' + ('0' + mo).slice(-2) + '-' + ('0' + d).slice(-2)] = truncate_((m ? m[4] : iso[4]) || '', 80) || 'วันหยุด';
+  });
+  return { days: Object.keys(seen).sort().map(function (k) { return { iso: k, name: seen[k] }; }), bad: bad };
+}
+
 /** ชื่อหน่วยงานปัจจุบัน (คำขอเก่าที่เก็บชื่อเดิมไว้จะนับรวมกับชื่อใหม่) */
 function canonicalDepartment_(name) {
   var d = str_(name);
@@ -303,6 +326,19 @@ function sanitizeSetting_(key, value) {
     if (b === 'true' || b === '1' || b === 'yes') return 'true';
     if (b === 'false' || b === '0' || b === 'no' || b === '') return 'false';
     throw appError_('ค่าของ ' + key + ' ต้องเป็น true หรือ false เท่านั้น');
+  }
+
+  if (key === 'holidays') {
+    var parsed = parseHolidays_(value);
+    if (parsed.bad.length) {
+      throw appError_('อ่านวันหยุดไม่ได้: ' + parsed.bad.slice(0, 3).join(' และ ') +
+        ' ให้พิมพ์บรรทัดละวัน เช่น 31/12/2569 วันสิ้นปี');
+    }
+    if (parsed.days.length > 200) throw appError_('ใส่วันหยุดได้ไม่เกิน 200 วัน กรุณาลบวันหยุดของปีเก่าออก');
+    return parsed.days.map(function (h) {
+      var p = h.iso.split('-');
+      return (+p[2]) + '/' + (+p[1]) + '/' + (+p[0] + 543) + ' ' + h.name;
+    }).join('\n');
   }
 
   if (key === 'notifyEmails') {

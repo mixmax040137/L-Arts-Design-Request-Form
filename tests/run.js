@@ -296,6 +296,75 @@ group('2. การตรวจสอบข้อมูลแบบฟอร์�
     assertEqual(app.ctx.readAll_('Requests').length, 4);
   });
 
+  test('วันหยุดราชการไม่นับเป็นวันทำการ แก้รายการได้ และรับทั้งปี พ.ศ. และ ค.ศ.', () => {
+    const app = bootstrapApp();
+    const due = (d) => app.ctx.Utilities.formatDate(app.ctx.addBusinessDays_(app.ctx.parseDate_(d), 5), 'Asia/Bangkok', 'yyyy-MM-dd');
+    assertEqual(due('2026-12-28'), '2027-01-06', 'ข้าม 31 ธ.ค. และ 1 ม.ค.');
+    assertEqual(due('2027-04-12'), '2027-04-22', 'ข้ามสงกรานต์ 3 วัน');
+    assertEqual(due('2027-03-01'), '2027-03-08', 'สัปดาห์ปกติ');
+    const clean = app.ctx.sanitizeSetting_('holidays', '1/1/2570 ปีใหม่\n\n2026-12-31\r\n01-01-2027 วันขึ้นปีใหม่');
+    assertEqual(clean, '31/12/2569 วันหยุด\n1/1/2570 วันขึ้นปีใหม่', 'เรียงวัน ไม่ซ้ำ รูปแบบเดียวกัน');
+    assertThrows(() => app.ctx.sanitizeSetting_('holidays', '31/2/2570 ไม่มีจริง'), '31/2/2570');
+    assertThrows(() => app.ctx.sanitizeSetting_('holidays', 'สงกรานต์'), 'บรรทัดละวัน');
+    const token = app.ctx.login_('pr@arts.tu.ac.th', 'SuperSecret123').token;
+    assertEqual(app.ctx.apiAdminSaveSettings(token, { holidays: '' }).ok, true);
+    assertEqual(due('2026-12-28'), '2027-01-04', 'ล้างรายการแล้วต้องไม่กลับไปใช้ค่าตั้งต้น');
+    const all = app.ctx.parseHolidays_(app.ctx.DEFAULT_HOLIDAYS);
+    assertEqual(all.bad.length, 0);
+    all.days.forEach((h) => assert([0, 6].indexOf(new Date(h.iso + 'T00:00:00').getDay()) < 0, h.iso + ' ตรงเสาร์อาทิตย์'));
+  });
+
+  test('กันโปรแกรมกรอกแบบฟอร์ม: ช่องลวงและส่งเร็วผิดปกติ โดยไม่กระทบหน้าเว็บรุ่นเก่า', () => {
+    const app = bootstrapApp();
+    const send = (x) => app.ctx.apiSubmitRequest(samplePayload(x));
+    assert(/กรอกอัตโนมัติ/.test(send({ confirmCode: 'spam', fillMs: 60000 }).error));
+    assert(/เร็วเกินไป/.test(send({ fillMs: 200 }).error));
+    assertEqual(app.ctx.readAll_('Requests').length, 0);
+    assertEqual(send({ confirmCode: '', fillMs: 60000 }).ok, true);
+    assertEqual(send({}).ok, true);
+  });
+
+  test('ไม่ส่งข้อมูลติดต่อของผู้ขอให้ AI ตามที่แจ้งไว้ในแบบฟอร์ม', () => {
+    const app = bootstrapApp();
+    const p = samplePayload({ requesterName: 'ชื่อลับ นามสกุลลับ', requesterEmail: 'secret@arts.tu.ac.th', requesterPhone: '0899999999', lineId: 'secretline' });
+    const text = app.ctx.buildBriefPrompt_(app.ctx.getRequestFull_(app.ctx.createRequest_(p).jobId));
+    ['ชื่อลับ', 'secret@', '0899999999', 'secretline'].forEach((x) => assert(text.indexOf(x) < 0, 'หลุด ' + x));
+  });
+
+  test('แถบเตือนต้องเข้าสู่ระบบ และเตือนเมื่อยังไม่ใส่วันหยุดปีหน้า (พ.ย. เป็นต้นไป)', () => {
+    const app = bootstrapApp();
+    assertEqual(app.ctx.apiAdminHealth('bad').code, 'AUTH');
+    assertEqual(app.ctx.apiAdminClearMailErrors('bad').code, 'AUTH');
+    const token = app.ctx.login_('pr@arts.tu.ac.th', 'SuperSecret123').token;
+    app.ctx.setSetting_('holidays', '1/1/2560 วันเก่า');
+    const keys = app.ctx.apiAdminHealth(token).data.warnings.map((w) => w.key);
+    assertEqual(keys.join(), new Date().getMonth() >= 10 ? 'holidays' : '');
+  });
+
+  test('ทางเข้าคลังไฟล์ CI แสดงเมื่อมีไฟล์แล้วเท่านั้น', () => {
+    const app = bootstrapApp();
+    assertEqual(app.ctx.bootstrapData_().hasResources, false);
+    app.ctx.saveResource_({ title: 'โลโก้คณะ', kind: 'link', url: 'https://example.com/logo' }, 'x');
+    assertEqual(app.ctx.bootstrapData_().hasResources, true);
+  });
+
+  test('สำเนารายสัปดาห์: สัปดาห์ละฉบับ เก็บ 8 ฉบับล่าสุด ไม่แตะไฟล์อื่น', () => {
+    const app = bootstrapApp();
+    const names = () => { const it = folder.getFiles(); const o = []; while (it.hasNext()) o.push(it.next().getName()); return o; };
+    app.ctx.weeklyBackup_();
+    const folder = app.ctx.DriveApp.getFolderById(app.state.props.WEEKLY_BACKUP_FOLDER_ID);
+    app.ctx.weeklyBackup_();
+    assertEqual(names().length, 1, 'เรียกซ้ำในสัปดาห์เดียวกันไม่สร้างซ้ำ');
+    assertEqual(folder.files[0].copyOf, app.state.props.SPREADSHEET_ID);
+    for (let i = 1; i <= 9; i++) folder.createFile({ getName: () => 'สำเนาฐานข้อมูล 2020-01-0' + i });
+    folder.createFile({ getName: () => 'ไฟล์ของคน' });
+    app.ctx.weeklyBackup_();
+    const left = names().filter((n) => /^สำเนาฐานข้อมูล/.test(n)).sort();
+    assertEqual(left.length, 8);
+    assertEqual(left[0], 'สำเนาฐานข้อมูล 2020-01-03', 'ลบฉบับเก่าสุดก่อน');
+    assert(names().indexOf('ไฟล์ของคน') >= 0);
+  });
+
   test('ปฏิเสธเบอร์โทรที่สั้นเกินไป', () => {
     assertThrows(() => V(samplePayload({ requesterPhone: '123' })), 'เบอร์โทรศัพท์');
   });
@@ -2788,7 +2857,7 @@ group('27. กำหนดส่งร่างแรก (SLA)');
 
 {
   test('บวกวันทำการข้ามเสาร์อาทิตย์', () => {
-    const app = loadApp();
+    const app = bootstrapApp();
     // ศุกร์ 6 พ.ย. 2569 + 1 วันทำการ = จันทร์ 9 พ.ย.
     const d = app.ctx.addBusinessDays_('2026-11-06', 1);
     assertEqual(app.ctx.Utilities.formatDate(d, 'Asia/Bangkok', 'yyyy-MM-dd'), '2026-11-09');

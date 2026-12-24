@@ -18,6 +18,7 @@ var Form = (function () {
   var submitting = false;
   // รหัสการส่ง: ข้อมูลเดิมส่งซ้ำใช้รหัสเดิม เซิร์ฟเวอร์จะคืนคำขอใบเดิมแทนการสร้างใบใหม่ แก้ข้อมูลแล้วจึงใช้รหัสใหม่
   var submitKey = '';
+  var openedAt = Date.now();
   var submitBody = '';
 
   function keyFor(body) {
@@ -614,6 +615,8 @@ var Form = (function () {
 
     var payload = buildPayload();
     payload.submitKey = keyFor(JSON.stringify(payload));
+    payload.confirmCode = document.getElementById('f-confirm-code').value;
+    payload.fillMs = Date.now() - openedAt;
     App.api('apiSubmitRequest', [payload]).then(function (res) {
       created = res;
       rememberContact();

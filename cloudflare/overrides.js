@@ -45,6 +45,11 @@ function createJobFolder_(jobId, projectName) {
   return { id: folder.getId(), url: folder.getUrl() };
 }
 
+/* ---------- สุขภาพระบบ และสำเนารายสัปดาห์ (server.mjs สั่ง Apps Script ทำสำเนาเอง) ---------- */
+function healthData_() { return HOST.health(); }
+function clearMailErrors_() { HOST.delProp('__mail_errors'); }
+function runWeeklyBackup_() {}
+
 /* ---------- ฟังก์ชันที่ server.mjs เรียก ---------- */
 
 var CF_EXPORTS = {

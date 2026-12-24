@@ -175,6 +175,30 @@ var Admin = (function () {
     renderQueue();
   }
 
+  /** แถบเตือนเรื่องที่ระบบแก้เองไม่ได้ เห็นทุกแท็บ (เจ้าหน้าที่ไม่ต้องเปิดหน้า /setup) */
+  function loadHealth() {
+    App.api('apiAdminHealth', [token]).then(function (h) {
+      var html = h.warnings.map(function (w) {
+        return '<div class="notice-warn mb-3"><i class="bi bi-exclamation-triangle-fill me-1"></i><strong>' +
+          App.esc(w.title) + '</strong><div>' + App.esc(w.detail) + '</div></div>';
+      }).join('');
+      if (h.mailErrors.length) {
+        html += '<div class="notice-warn mb-3"><i class="bi bi-envelope-exclamation-fill me-1"></i><strong>อีเมลส่งไม่สำเร็จ ' +
+          h.mailErrors.length + ' ฉบับล่าสุด</strong> กรุณาติดต่อผู้รับทางอื่น<ul class="mb-2 mt-1" style="overflow-wrap:anywhere">' +
+          h.mailErrors.map(function (m) {
+            return '<li>' + App.esc(m.to) + ' — ' + App.esc(m.subject) + ' (' + App.thaiDate(m.at, true) + ')</li>';
+          }).join('') + '</ul><button class="btn btn-sm btn-ghost" onclick="Admin.clearMailErrors()">ติดต่อแล้ว ซ่อนรายการนี้</button></div>';
+      }
+      var box = document.getElementById('admin-health');
+      box.innerHTML = html;
+      box.classList.toggle('d-none', !html);
+    }).catch(function () { /* แถบเตือนโหลดไม่ได้ต้องไม่รบกวนงานหลัก */ });
+  }
+
+  function clearMailErrors() {
+    App.api('apiAdminClearMailErrors', [token]).then(loadHealth).catch(handleAuthError);
+  }
+
   function setRefreshing(on) {
     var btn = document.getElementById('q-refresh');
     if (!btn) return;
@@ -193,6 +217,7 @@ var Admin = (function () {
     queueLoading = true;
     if (!quiet && queueCache.length === 0) App.loading(true, 'กำลังโหลดคิวงาน...');
     setRefreshing(true);
+    loadHealth();
     // โหลดรายชื่อผู้ออกแบบและบัญชีเจ้าหน้าที่พร้อมกัน ใช้เป็นตัวเลือกผู้รับผิดชอบในแต่ละแถว
     Promise.all([
       App.api('apiAdminList', [token, {}]),
@@ -1010,6 +1035,7 @@ var Admin = (function () {
         App.loading(false);
         libraryData.items = res.items;
         Library.invalidate();
+        App.toggleCi(res.items.some(function (r) { return r.active; }));
         renderLibrary();
         App.toast('บันทึก "' + res.item.title + '" เรียบร้อย', 'ok');
       }).catch(function (err) {
@@ -1046,6 +1072,7 @@ var Admin = (function () {
         App.loading(false);
         libraryData.items = res.items;
         Library.invalidate();
+        App.toggleCi(res.items.some(function (r) { return r.active; }));
         renderLibrary();
         App.toast('ลบรายการเรียบร้อย', 'ok');
       });
@@ -1954,7 +1981,8 @@ var Admin = (function () {
     publicWorkload: { label: 'แสดงคิวงานบนหน้ายื่นคำขอ', hint: 'ภาระงาน ปฏิทิน และตารางงานที่กำลังทำ (ไม่แสดงชื่อหรือข้อมูลติดต่อของผู้ขอ)', type: 'bool' },
     closedMessage: { label: 'ข้อความเมื่อปิดรับคำขอ', type: 'textarea' },
     minLeadDays: { label: 'ยื่นล่วงหน้าอย่างน้อย (วัน)', hint: 'น้อยกว่านี้ ผู้ขอต้องระบุเหตุผลความเร่งด่วน', type: 'number', min: 0, max: 90 },
-    slaFirstDraftDays: { label: 'ส่งร่างแรกภายใน (วันทำการ)', hint: 'แสดงในเงื่อนไขการให้บริการ', type: 'number', min: 1, max: 90 },
+    holidays: { label: 'วันหยุดราชการ', hint: 'บรรทัดละวัน เช่น 31/12/2569 วันสิ้นปี ไม่นับเป็นวันทำการเมื่อคิดกำหนดส่งร่างแรก ตรวจกับมติ ครม. ทุกปี', type: 'textarea', rows: 8 },
+    slaFirstDraftDays: { label: 'ส่งร่างแรกภายใน (วันทำการ)', hint: 'ไม่นับเสาร์ อาทิตย์ และวันหยุดราชการ', type: 'number', min: 1, max: 90 },
     revisionLimit: { label: 'จำนวนรอบแก้ไขสูงสุด', hint: 'ใช้กับคำขอใหม่ งานเดิมปรับรายใบได้ในหน้ารายละเอียดงาน', type: 'number', min: 1, max: 20 },
     maxFileMB: { label: 'ขนาดไฟล์สูงสุดต่อไฟล์ (MB)', type: 'number', min: 1, max: 25 },
     maxFiles: { label: 'จำนวนไฟล์แนบสูงสุด', type: 'number', min: 1, max: 20 },
@@ -1967,7 +1995,7 @@ var Admin = (function () {
     aiModel: { label: 'โมเดล AI ที่ใช้', type: 'text' }
   };
   var SETTING_GROUPS = [
-    { title: 'การรับคำขอ', icon: 'bi-inbox', keys: ['publicFormOpen', 'publicWorkload', 'closedMessage', 'minLeadDays', 'slaFirstDraftDays', 'revisionLimit'] },
+    { title: 'การรับคำขอ', icon: 'bi-inbox', keys: ['publicFormOpen', 'publicWorkload', 'closedMessage', 'minLeadDays', 'slaFirstDraftDays', 'revisionLimit', 'holidays'] },
     { title: 'ไฟล์แนบ', icon: 'bi-paperclip', keys: ['maxFileMB', 'maxFiles', 'allowedFileTypes'] },
     { title: 'อีเมลแจ้งเตือน', icon: 'bi-envelope', keys: ['notifyEmails', 'notifyOwnerAlways', 'fromName', 'replyTo'] },
     { title: 'AI สรุป Design Brief', icon: 'bi-cpu', keys: ['aiEnabled', 'aiModel'] }
@@ -1985,7 +2013,7 @@ var Admin = (function () {
         (m.hint ? '<div class="form-text">' + App.esc(m.hint) + '</div>' : '') + '</div></div>';
     }
     if (m.type === 'textarea') {
-      input = '<textarea class="form-control form-control-sm" rows="2" id="' + id + '" data-key="' + key + '">' +
+      input = '<textarea class="form-control form-control-sm" rows="' + (m.rows || 2) + '" id="' + id + '" data-key="' + key + '">' +
         App.esc(value) + '</textarea>';
     } else if (m.type === 'number') {
       input = '<input type="number" inputmode="numeric" class="form-control form-control-sm" id="' + id +
@@ -2458,7 +2486,7 @@ var Admin = (function () {
     deleteRequest: deleteRequest, resetData: resetData,
     editUser: editUser, openChangePassword: openChangePassword, exportCsv: exportCsv,
     assignPickChange: assignPickChange, editDesigner: editDesigner, deleteDesigner: deleteDesigner,
-    addSuggestedDesigner: addSuggestedDesigner, quickAssign: quickAssign
+    clearMailErrors: clearMailErrors, addSuggestedDesigner: addSuggestedDesigner, quickAssign: quickAssign
   };
 })();
 </script>

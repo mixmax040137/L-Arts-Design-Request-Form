@@ -95,6 +95,7 @@ function loadStatus() {
     if (s.pairedAt) add('เชื่อมเมื่อ', esc(s.pairedAt));
     add('รอส่งไปสำรอง', s.pending ? '<span class="bad">' + s.pending + ' ชุด</span>' : '<span class="ok">ไม่มีค้าง</span>');
     if (s.lastOk) add('ส่งสำเร็จล่าสุด', esc(s.lastOk));
+    if (s.paired) add('สำเนารายสัปดาห์ล่าสุด', esc(s.backupAt || 'ยังไม่มี (ระบบทำให้เองภายใน 1 ชั่วโมง)'));
     if (s.lastError) add('ผิดพลาดล่าสุด', s.errorResolved ? esc(s.lastError) + ' <span class="ok">(กลับมาส่งได้ปกติแล้ว)</span>'
       : '<span class="bad">' + esc(s.lastError) + '</span>');
     if (s.mailErrors) add('อีเมลส่งไม่สำเร็จ', '<span class="bad">' + s.mailErrors + ' ฉบับ (ดูรายละเอียดด้วยการตรวจเทียบ)</span>');

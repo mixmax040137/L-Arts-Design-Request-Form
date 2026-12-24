@@ -125,6 +125,7 @@ function bootstrapData_() {
       return { key: k, label: STATUS[k].label, color: STATUS[k].color, icon: STATUS[k].icon };
     }),
     resourceCategories: RESOURCE_CATEGORIES,
+    hasResources: listResources_(false).length > 0,
     designers: listDesigners_(false).map(designerPublic_),
     designerPalette: DESIGNER_COLORS,
     settings: {
@@ -160,9 +161,24 @@ function bumpSubmitRate_(email) {
   cache.put(key, String(int_(cache.get(key), 0) + 1), 3600);
 }
 
+/**
+ * กันโปรแกรมกรอกแบบฟอร์มอัตโนมัติ: ช่องลวงที่คนมองไม่เห็นต้องว่าง และคนกรอกครบใน 3 วินาทีไม่ได้
+ * บอกเหตุผลเสมอ เผื่อเป็นคนจริงที่เบราว์เซอร์เติมข้อมูลให้ (หน้าเว็บรุ่นเก่าไม่ส่งค่านี้มา ถือว่าผ่าน)
+ */
+function checkNotBot_(payload) {
+  if (str_(pick_(payload, 'confirmCode', ''))) {
+    throw appError_('ระบบตรวจพบการกรอกอัตโนมัติ กรุณารีเฟรชหน้าแล้วกรอกใหม่ หรือติดต่อฝ่ายสื่อสารองค์กร');
+  }
+  var ms = payload ? payload.fillMs : undefined;
+  if (typeof ms === 'number' && ms < 3000) {
+    throw appError_('ส่งแบบฟอร์มเร็วเกินไป กรุณาตรวจข้อมูลแล้วกดส่งอีกครั้ง');
+  }
+}
+
 /** ยื่นคำขอใหม่ (ขั้นตอนที่ 1) */
 function apiSubmitRequest(payload) {
   return respond_(function () {
+    checkNotBot_(payload);
     var email = pick_(payload, 'requesterEmail', '');
     checkSubmitRate_(email);
     var result = createRequest_(payload);
@@ -625,6 +641,47 @@ function apiAdminExport(token, filter) {
   return respond_(function () {
     requireAuth_(token);
     return exportRows_(filter);
+  });
+}
+
+/** ข้อมูลดิบของสุขภาพระบบ บน Cloudflare ถูกแทนด้วย overrides.js (Apps Script เป็นระบบหลักเองจึงไม่มีคิวสำรอง) */
+function healthData_() { return { mailErrors: [], pending: 0, stuckMinutes: 0, lastError: '', backupAt: '', backupLate: false }; }
+function clearMailErrors_() {}
+
+/** สิ่งที่เจ้าหน้าที่ควรรู้: อีเมลส่งไม่ถึง สำรองค้าง สำเนารายสัปดาห์ขาด และยังไม่ใส่วันหยุดปีหน้า */
+function apiAdminHealth(token) {
+  return respond_(function () {
+    requireAuth_(token);
+    var h = healthData_();
+    var warnings = [];
+    if (h.stuckMinutes >= 30) {
+      warnings.push({ key: 'sync', title: 'ข้อมูลและอีเมลค้างส่งมา ' + h.stuckMinutes + ' นาที',
+        detail: 'ผู้ขออาจยังไม่ได้รับอีเมล ระบบลองส่งใหม่เองทุก 5 นาที ถ้าเกิน 1 ชั่วโมงให้ผู้ดูแลระบบเปิดหน้า /setup' +
+          (h.lastError ? ' (' + h.lastError + ')' : '') });
+    }
+    if (h.backupLate) {
+      warnings.push({ key: 'backup', title: 'ไม่ได้ทำสำเนารายสัปดาห์เกิน 10 วัน',
+        detail: 'สำเนาล่าสุด ' + (h.backupAt || 'ยังไม่มี') + ' ให้ผู้ดูแลระบบตรวจว่า Apps Script เป็นรุ่นล่าสุด' });
+    }
+    // เริ่มเตือนตั้งแต่เดือนพฤศจิกายน เพราะงานปลายปีนับวันทำการข้ามปี
+    var now = new Date();
+    var next = now.getFullYear() + 1;
+    if (now.getMonth() >= 10 && !parseHolidays_(getSettings_().holidays).days.some(function (d) {
+      return d.iso.indexOf(next + '-') === 0;
+    })) {
+      warnings.push({ key: 'holidays', title: 'ยังไม่มีวันหยุดราชการของปี ' + (next + 543),
+        detail: 'กำหนดส่งร่างแรกจะนับวันหยุดเป็นวันทำการ ให้ผู้ดูแลระบบเพิ่มที่แท็บตั้งค่า' });
+    }
+    return { warnings: warnings, mailErrors: h.mailErrors, backupAt: h.backupAt };
+  });
+}
+
+/** เจ้าหน้าที่ติดต่อผู้รับทางอื่นแล้ว นำรายการอีเมลที่ส่งไม่สำเร็จออกจากแถบเตือน */
+function apiAdminClearMailErrors(token) {
+  return respond_(function () {
+    requireAuth_(token);
+    clearMailErrors_();
+    return true;
   });
 }
 

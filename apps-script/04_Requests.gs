@@ -325,16 +325,19 @@ function sortByTime_(rows, key) {
 
 /* ------------------------------------------- กำหนดส่งร่างแรก (SLA) */
 
-/** บวกวันทำการ (ข้ามเสาร์ อาทิตย์ ไม่นับวันหยุดนักขัตฤกษ์) */
+/** บวกวันทำการ (ข้ามเสาร์ อาทิตย์ และวันหยุดราชการในหน้าตั้งค่า) */
 function addBusinessDays_(date, days) {
   var d = startOfDay_(date);
   if (!d) return null;
+  var off = {};
+  parseHolidays_(getSettings_().holidays).days.forEach(function (h) { off[h.iso] = true; });
   var added = 0;
   var guard = 0;
   while (added < days && guard < 400) {
     d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
     var w = d.getDay();
-    if (w !== 0 && w !== 6) added++;
+    var iso = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+    if (w !== 0 && w !== 6 && !off[iso]) added++;
     guard++;
   }
   return d;
