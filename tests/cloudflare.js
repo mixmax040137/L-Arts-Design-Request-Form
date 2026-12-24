@@ -117,7 +117,7 @@ function makeDo(mod, opts) {
 }
 
 /* ------------------------------------------------------------------ เครือข่ายจำลอง */
-const net = { gas: null, down: false, calls: [], anthropic: null, anthropicCalls: 0 };
+const net = { gas: null, down: false, loseReply: false, calls: [], anthropic: null, anthropicCalls: 0 };
 const realFetch = globalThis.fetch;
 globalThis.fetch = async function (input, init) {
   const url = String(input instanceof Request ? input.url : input);
@@ -128,6 +128,8 @@ globalThis.fetch = async function (input, init) {
     net.calls.push(op);
     if (net.down || !net.gas) return new Response('<html>Service unavailable</html>', { status: 503 });
     const out = net.gas.ctx.doPost({ postData: { contents: body } });
+    // Apps Script ทำงานเสร็จแล้วแต่คำตอบหมดเวลาระหว่างทาง (เคยเกิดบนระบบจริง 1 ธ.ค. 2569 เป็น HTTP 524)
+    if (net.loseReply && op === 'batch') { net.loseReply = false; return new Response('<html>timeout</html>', { status: 524 }); }
     return new Response(out.getContent(), { status: 200, headers: { 'Content-Type': 'application/json' } });
   }
   if (url.indexOf('https://api.anthropic.com/') === 0) {
@@ -569,6 +571,36 @@ test('Apps Script ล่มชั่วคราว: Cloudflare ยังรั�
   eq((await cf.post('/setup/status')).pending, 0, 'ส่งครบหลัง Google กลับมา');
   assert(gas.ctx.getRequest_(sub.data.jobId), 'ข้อมูลไปถึงแล้ว');
   await assertSame(cf, 'หลัง Google กลับมา');
+});
+
+test('คำตอบจาก Apps Script หมดเวลา: ส่งชุดเดิมซ้ำแล้วข้อมูลตรงกัน และอีเมลไม่ส่งซ้ำ', async () => {
+  const { cf, gas } = await paired();
+  const sub = (await cf.api('apiSubmitRequest', payload({ projectName: 'คำตอบหาย' }))).data;
+  await cf.obj.deliver();
+  gas.state.outbox.length = 0;
+  net.loseReply = true;
+  eq((await cf.api('apiFinalizeRequest', sub.jobId, sub.trackToken)).ok, true);
+  const bad = await cf.post('/setup/status');
+  assert(bad.pending > 0, 'Cloudflare ไม่รู้ว่าถึงแล้ว จึงยังเก็บไว้ส่งใหม่');
+  assert(/ขัดข้องชั่วคราว \(HTTP 524\)/.test(bad.lastError), bad.lastError);
+  eq(bad.errorResolved, false);
+  const sent = gas.state.outbox.length;
+  assert(sent >= 2, 'อีเมลยืนยันและอีเมลแจ้งเจ้าหน้าที่ออกไปแล้ว');
+  await new Promise((r) => setTimeout(r, 1100));   // เวลาที่บันทึกละเอียดถึงวินาที
+  await cf.obj.deliver();
+  const good = await cf.post('/setup/status');
+  eq(good.pending, 0);
+  eq(good.errorResolved, true, 'หน้า /setup บอกว่ากลับมาปกติแล้ว');
+  eq(gas.state.outbox.length, sent, 'ส่งชุดเดิมซ้ำแล้วอีเมลต้องไม่ออกเพิ่ม');
+  await assertSame(cf, 'หลังส่งซ้ำ');
+});
+
+test('กดส่งคำขอซ้ำบน Cloudflare ได้ใบเดิม', async () => {
+  const { cf } = await paired();
+  const p = payload({ projectName: 'กดซ้ำ', submitKey: 'c'.repeat(32) });
+  const [a, b] = await Promise.all([cf.api('apiSubmitRequest', p), cf.api('apiSubmitRequest', p)]);
+  eq(a.ok, true, a.error);
+  eq(b.data.jobId, a.data.jobId);
 });
 
 test('ผู้ดูแลระบบกลับมาใช้ Apps Script (failover): แจ้ง Cloudflare ให้หยุดรับข้อมูลทันที แล้วจับคู่ใหม่ได้', async () => {

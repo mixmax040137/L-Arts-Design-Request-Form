@@ -262,6 +262,7 @@ function bridgeDrive_(op) {
 function bridgeBatch_(ops) {
   return withLock_(function () {
     var mailErrors = [];
+    var sentMail = CacheService.getScriptCache();
     var touchedArchive = false;
     for (var i = 0; i < ops.length; i++) {
       var op = ops[i] || {};
@@ -270,8 +271,12 @@ function bridgeBatch_(ops) {
       else if (op.t === 'prop') bridgeProp_(op);
       else if (op.t === 'drive') bridgeDrive_(op);
       else if (op.t === 'mail') {
+        // Cloudflare ส่งชุดเดิมซ้ำเมื่อคำตอบของเราไปไม่ถึง (หมดเวลา) อีเมลที่ส่งไปแล้วต้องไม่ส่งอีก
+        var sentKey = str_(op.id) ? 'bm:' + str_(op.id) : '';
+        if (sentKey && sentMail.get(sentKey)) continue;
         try {
           MailApp.sendEmail(op.m);
+          if (sentKey) sentMail.put(sentKey, '1', 21600);
         } catch (err) {
           mailErrors.push({ to: str_(op.m && op.m.to), subject: str_(op.m && op.m.subject), error: String(err && err.message || err) });
         }

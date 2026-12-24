@@ -249,13 +249,51 @@ group('2. การตรวจสอบข้อมูลแบบฟอร์�
   test('รายชื่อหน่วยงานครบตามเว็บไซต์คณะ แบ่งกลุ่ม และไม่ซ้ำกัน', () => {
     const groups = app.ctx.DEPARTMENT_GROUPS;
     const all = app.ctx.DEPARTMENTS;
-    assertEqual(groups[0].items.length, 15, 'สาขาวิชาปริญญาตรีหลักสูตรปกติต้องมี 15 สาขา');
-    assertEqual(groups[4].items.length, 22, 'สำนักงานคณะ 25 หน่วยตามหน้าบุคลากร โดยรวมหน่วยเลขานุการสาขาวิชา 4 หน่วยเป็นหน่วยเดียว');
-    ['สาขาวิชาสเปนและลาตินอเมริกันศึกษา', 'สาขาวิชาภูมิศาสตร์และภูมิสารสนเทศ', 'สาขาวิชาการแปลและล่ามในยุคดิจิทัล',
-      'สาขาวิชาพุทธศาสนศึกษา', 'ศูนย์การแปลราชนครินทร์', 'กลุ่มงานบัณฑิตศึกษา', 'หน่วยสื่อสารองค์กร'].forEach((d) =>
+    // คัดจากแท็บสาขาวิชาใน https://arts.tu.ac.th/th/teacherlarts (24 ธ.ค. 2569) ชื่อต้องตรงทุกตัวอักษร
+    assertEqual(groups[0].items.join('|').replace(/สาขาวิชา/g, ''),
+      'บรรณารักษศาสตร์และสารสนเทศศาสตร์|ประวัติศาสตร์|ปรัชญา|ภาษาศาสตร์|ภาษาและวรรณคดีอังกฤษ|' +
+      'ภาษาสเปนและลาตินอเมริกันศึกษา|ภาษาฝรั่งเศส|ภาษาเยอรมัน|ภาษารัสเซีย|ภาษาจีน|ภาษาญี่ปุ่น|ภาษาไทย|ภาษาอังกฤษ|' +
+      'จิตวิทยา|ภูมิศาสตร์|เอเชียศึกษา|การแปลและการล่ามในยุคดิจิทัล|รัสเซียและยูเรเซียศึกษา|' +
+      'เอเชียตะวันออกเฉียงใต้ศึกษา|การสื่อสารธุรกิจ|นานาชาติศึกษาและการสื่อสารระดับสากล');
+    assertEqual(groups[3].items.length, 22, 'สำนักงานคณะ 25 หน่วยตามหน้าบุคลากร โดยรวมหน่วยเลขานุการสาขาวิชา 4 หน่วยเป็นหน่วยเดียว');
+    ['สาขาวิชาพุทธศาสนศึกษา', 'ศูนย์การแปลราชนครินทร์', 'กลุ่มงานบัณฑิตศึกษา', 'หน่วยสื่อสารองค์กร'].forEach((d) =>
       assert(all.indexOf(d) >= 0, 'ขาด ' + d));
     assertEqual(new Set(all).size, all.length, 'ห้ามมีชื่อซ้ำ');
     assertEqual(all[all.length - 1], 'อื่น ๆ', '"อื่น ๆ" ต้องอยู่ท้ายสุด');
+  });
+
+  test('ชื่อสาขาวิชาเดิมนับรวมกับชื่อปัจจุบัน และทุกชื่อปลายทางมีอยู่ในรายการ', () => {
+    const app = bootstrapApp();
+    const alias = app.ctx.DEPARTMENT_ALIASES;
+    Object.keys(alias).forEach((old) => {
+      assert(app.ctx.DEPARTMENTS.indexOf(alias[old]) >= 0, 'ไม่มีในรายการ ' + alias[old]);
+      assert(app.ctx.DEPARTMENTS.indexOf(old) < 0, 'ชื่อเดิมยังให้เลือกอยู่ ' + old);
+    });
+    ['สาขาวิชารัสเซียและยูเรเชียศึกษา', 'สาขาวิชารัสเซียและยูเรเซียศึกษา'].forEach((d) => {
+      const j = app.ctx.createRequest_(samplePayload({ department: d }));
+      app.ctx.finalizeRequest_(j.jobId);
+      assertEqual(app.ctx.adminJobView_(j.jobId).row.department, 'สาขาวิชารัสเซียและยูเรเซียศึกษา');
+    });
+    const dept = app.ctx.getStats_({}).byDepartment;
+    assertEqual(dept.length, 1, 'แดชบอร์ดต้องไม่แยกเป็นสองแถว');
+    assertEqual(dept[0].count, 2);
+    assertEqual(app.ctx.canonicalDepartment_('หน่วยงานที่พิมพ์เอง'), 'หน่วยงานที่พิมพ์เอง');
+    assertEqual(app.ctx.canonicalDepartment_('constructor'), 'constructor');
+  });
+
+  test('กดส่งซ้ำด้วยรหัสการส่งเดิมได้คำขอใบเดิม ไม่สร้างใบซ้ำ', () => {
+    const app = bootstrapApp();
+    const submitKey = 'a'.repeat(32);
+    const first = app.ctx.apiSubmitRequest(samplePayload({ submitKey })).data;
+    const again = app.ctx.apiSubmitRequest(samplePayload({ submitKey })).data;
+    assertEqual(again.jobId, first.jobId);
+    assertEqual(again.trackToken, first.trackToken);
+    assertEqual(app.ctx.readAll_('Requests').length, 1);
+    assert(app.ctx.apiSubmitRequest(samplePayload({ submitKey: 'b'.repeat(32) })).data.jobId !== first.jobId, 'รหัสใหม่คือคำขอใหม่');
+    // รหัสผิดรูปแบบหรือไม่มีรหัส (หน้าเว็บรุ่นเก่า) ยังยื่นได้ตามปกติ
+    assertEqual(app.ctx.apiSubmitRequest(samplePayload({ submitKey: '<x>' })).ok, true);
+    assertEqual(app.ctx.apiSubmitRequest(samplePayload()).ok, true);
+    assertEqual(app.ctx.readAll_('Requests').length, 4);
   });
 
   test('ปฏิเสธเบอร์โทรที่สั้นเกินไป', () => {
@@ -3125,6 +3163,19 @@ group('30. ย้ายข้อมูลเก่าไปเก็บถาว
     assertEqual(after.totals.delivered, before.totals.delivered);
     assertEqual(after.satisfaction.count, 1);
     assertEqual(app.ctx.listAssetLibrary_({}).length, 2);
+  });
+
+  test('ไฟล์ CSV รวมงานที่ย้ายไปเก็บถาวร พร้อมชิ้นงานและคะแนน แต่คิวงานไม่แสดง', () => {
+    const app = bootstrapApp();
+    const old = closedJob(app, 400);
+    app.ctx.submitFeedback_(old.jobId, email, '', 4, 'ดีมาก', { ease: 5, tracking: 4, speed: 3, quality: 2 });
+    closedJob(app, 10);
+    const rowOf = () => app.ctx.exportRows_({}).rows.filter((r) => r[0] === old.jobId)[0];
+    const before = JSON.stringify(rowOf());
+    app.ctx.runArchive_(dateStr(-365), 'x');
+    assertEqual(app.ctx.exportRows_({}).rows.length, 2);
+    assertEqual(JSON.stringify(rowOf()), before, 'ข้อมูลในรายงานต้องเหมือนก่อนย้าย');
+    assertEqual(app.ctx.listRequests_({}).length, 1, 'คิวงานแสดงเฉพาะชีตหลัก');
   });
 
   test('เฉพาะผู้ดูแลระบบ และต้องพิมพ์คำยืนยันให้ตรง', () => {

@@ -149,7 +149,15 @@ function createRequest_(payload) {
   var designer = requesterDesigner_(pick_(payload, 'designerId', ''));
   var pooled = !designer && str_(pick_(payload, 'designerId', '')) === DESIGNER_POOL;
 
+  // รหัสการส่งจากหน้าเว็บ: เซิร์ฟเวอร์บันทึกแล้วแต่คำตอบหายระหว่างทาง กดส่งซ้ำต้องได้คำขอใบเดิม ไม่ใช่ใบใหม่
+  var submitKey = str_(pick_(payload, 'submitKey', ''));
+  submitKey = /^[A-Za-z0-9-]{20,64}$/.test(submitKey) ? 'submitted:' + submitKey : '';
+
   return withLock_(function () {
+    var cache = CacheService.getScriptCache();
+    var previous = submitKey ? cache.get(submitKey) : null;
+    if (previous) return JSON.parse(previous);
+
     var jobId = newJobId_();
     var folder = createJobFolder_(jobId, data.projectName);
     var now = nowIso_();
@@ -222,7 +230,7 @@ function createRequest_(payload) {
       logTimeline_(jobId, data.requesterName, 'ASSIGN', '', '', 'ผู้ขอเลือกให้ฝ่ายฯ จัดสรรผู้ออกแบบให้');
     }
 
-    return {
+    var result = {
       jobId: jobId,
       trackToken: row.trackToken,
       designerName: designer ? designer.name : '',
@@ -231,6 +239,8 @@ function createRequest_(payload) {
       maxFileMB: getSettingInt_('maxFileMB', 10),
       allowedFileTypes: getSetting_('allowedFileTypes', DEFAULT_SETTINGS.allowedFileTypes)
     };
+    if (submitKey) cache.put(submitKey, JSON.stringify(result), 21600);
+    return result;
   });
 }
 
@@ -623,7 +633,7 @@ function getPublicView_(jobId, email, token) {
     priority: priorityInfo_(livePriority_(req)).label,
     projectName: req.projectName,
     requesterName: req.requesterName,
-    department: req.department,
+    department: canonicalDepartment_(req.department),
     designer: publicDesignerOf_(req.assignedTo),
     createdAt: str_(req.createdAt),
     dueDate: str_(req.dueDate),
@@ -1013,9 +1023,11 @@ function resetAllRequests_(actor) {
  * รายการคำขอสำหรับหน้าเจ้าหน้าที่
  * filter: { status, priority, q, from, to, assignedTo }
  */
-function listRequests_(filter) {
+function listRequests_(filter, options) {
   var f = filter || {};
+  // คิวงานแสดงเฉพาะชีตหลัก ส่วนรายงาน (includeArchive) ต้องรวมงานที่ย้ายไปเก็บถาวรให้ตรงกับแดชบอร์ด
   var rows = readAll_(SHEET.REQUESTS);
+  if (options && options.includeArchive) rows = rows.concat(readArchive_(SHEET.REQUESTS));
   var status = str_(f.status).toUpperCase();
   var priority = str_(f.priority).toUpperCase();
   var q = str_(f.q).toLowerCase();
@@ -1081,7 +1093,7 @@ function listRowView_(r, lastReplyAt) {
     requesterName: str_(r.requesterName),
     requesterEmail: str_(r.requesterEmail),
     requesterPhone: phoneOut_(r.requesterPhone),
-    department: str_(r.department),
+    department: canonicalDepartment_(r.department),
     projectName: str_(r.projectName),
     dueDate: str_(r.dueDate),
     eventDate: str_(r.eventDate),

@@ -16,6 +16,18 @@ var Form = (function () {
   var POOL = 'pool';
   var designerId = null;
   var submitting = false;
+  // รหัสการส่ง: ข้อมูลเดิมส่งซ้ำใช้รหัสเดิม เซิร์ฟเวอร์จะคืนคำขอใบเดิมแทนการสร้างใบใหม่ แก้ข้อมูลแล้วจึงใช้รหัสใหม่
+  var submitKey = '';
+  var submitBody = '';
+
+  function keyFor(body) {
+    if (!submitKey || body !== submitBody) {
+      var b = crypto.getRandomValues(new Uint8Array(16));
+      submitKey = Array.prototype.map.call(b, function (x) { return ('0' + x.toString(16)).slice(-2); }).join('');
+      submitBody = body;
+    }
+    return submitKey;
+  }
 
   function init(config) {
     cfg = config;
@@ -132,6 +144,9 @@ var Form = (function () {
     try { data = JSON.parse(localStorage.getItem(CONTACT_KEY) || 'null'); } catch (e) { data = null; }
     var filled = false;
     if (data && typeof data === 'object') {
+      // ชื่อหน่วยงานที่จำไว้อาจเป็นชื่อเดิมก่อนแก้ให้ตรงกับเว็บคณะ
+      var alias = (cfg.departmentAliases || {})[data.dept];
+      if (alias) data.dept = alias;
       Object.keys(CONTACT_FIELDS).forEach(function (k) {
         var el = document.getElementById(CONTACT_FIELDS[k]);
         if (!el || el.value || !data[k]) return;
@@ -597,20 +612,12 @@ var Form = (function () {
     document.getElementById('f-next').disabled = true;
     App.loading(true, 'กำลังส่งคำขอ...');
 
-    App.api('apiSubmitRequest', [buildPayload()]).then(function (res) {
+    var payload = buildPayload();
+    payload.submitKey = keyFor(JSON.stringify(payload));
+    App.api('apiSubmitRequest', [payload]).then(function (res) {
       created = res;
       rememberContact();
-      if (files.length === 0) return finalize();
-      return uploadAll().then(finalize);
-    }).then(function () {
-      App.loading(false);
-      submitting = false;
-      document.getElementById('f-next').disabled = false;
-      document.getElementById('form-body').classList.add('d-none');
-      document.getElementById('form-done').classList.remove('d-none');
-      document.getElementById('done-jobid').textContent = created.jobId;
-      Workload.load(true);
-      App.toast('ยื่นคำขอเรียบร้อยแล้ว เลขที่ ' + created.jobId, 'ok');
+      return sendRest();
     }).catch(function (err) {
       App.loading(false);
       submitting = false;
@@ -631,21 +638,68 @@ var Form = (function () {
   }
 
   /**
-   * อัปโหลดไฟล์แนบพร้อมกันครั้งละ 3 ไฟล์ เร็วกว่าส่งทีละไฟล์มากเมื่อแนบหลายไฟล์
-   * ไฟล์ใดล้มเหลวจะแจ้งเตือนแล้วทำไฟล์ถัดไปต่อ ไม่ทำให้คำขอทั้งใบล้มเหลว
+   * ขั้นตอนหลังได้เลขที่คำขอ: ส่งไฟล์ที่ยังไม่ถึง แล้วยืนยันคำขอ (เรียกซ้ำได้ ทำต่อจากใบเดิม)
+   * ถ้ามีไฟล์ส่งไม่สำเร็จจะยังไม่ยืนยัน เพราะยืนยันแล้วผู้ขอแนบไฟล์เพิ่มเองไม่ได้ ให้ผู้ขอเลือกก่อน
    */
-  function uploadAll() {
+  function sendRest(skipFailed) {
+    submitting = true;
+    var todo = skipFailed ? [] : files.filter(function (f) { return !f.sent; });
+    return (todo.length ? uploadAll(todo) : Promise.resolve([])).then(function (failed) {
+      if (failed.length) { showPending(failed, null); return null; }
+      return finalize().then(showDone, function (err) { showPending([], err); });
+    });
+  }
+
+  function showOnly(id) {
+    ['form-body', 'form-pending', 'form-done'].forEach(function (x) {
+      document.getElementById(x).classList.toggle('d-none', x !== id);
+    });
+    App.loading(false);
+    submitting = false;
+    document.getElementById('f-next').disabled = false;
+  }
+
+  function showDone() {
+    document.getElementById('done-jobid').textContent = created.jobId;
+    showOnly('form-done');
+    Workload.load(true);
+    App.toast('ยื่นคำขอเรียบร้อยแล้ว เลขที่ ' + created.jobId, 'ok');
+  }
+
+  function showPending(failed, err) {
+    document.getElementById('pending-jobid').textContent = created.jobId;
+    document.getElementById('pending-detail').innerHTML = failed.length
+      ? '<div class="fw-semibold mb-1">ไฟล์ที่ยังส่งไม่สำเร็จ ' + failed.length + ' ไฟล์</div><ul class="mb-2">' +
+        failed.map(function (x) {
+          return '<li style="overflow-wrap:anywhere">' + App.esc(x.name) +
+            '<div class="text-secondary" style="font-size:.84rem">' + App.esc(x.error) + '</div></li>';
+        }).join('') + '</ul><div>กดลองส่งอีกครั้ง ไฟล์ที่ส่งสำเร็จแล้วจะไม่ถูกส่งซ้ำ</div>'
+      : '<div>' + App.esc(err ? err.message : '') + '</div><div>ข้อมูลและไฟล์แนบบันทึกครบแล้ว เหลือยืนยันคำขอ กดลองส่งอีกครั้งได้เลย</div>';
+    document.getElementById('pending-skip').classList.toggle('d-none', failed.length === 0);
+    showOnly('form-pending');
+    document.getElementById('form-pending').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  function retry() { if (created && !submitting) sendRest(false); }
+  function confirmWithoutFiles() { if (created && !submitting) sendRest(true); }
+
+  /**
+   * อัปโหลดไฟล์แนบพร้อมกันครั้งละ 3 ไฟล์ เร็วกว่าส่งทีละไฟล์มากเมื่อแนบหลายไฟล์
+   * ไฟล์ใดล้มเหลวจะทำไฟล์ถัดไปต่อ แล้วคืนรายการที่ไม่สำเร็จ [{ name, error }] ให้ผู้ขอตัดสินใจ
+   */
+  function uploadAll(todo) {
     var next = 0;
     var done = 0;
-    var total = files.length;
+    var failed = [];
+    var total = todo.length;
     App.loading(true, 'กำลังอัปโหลดไฟล์แนบ 0 จาก ' + total + '...');
     function worker() {
       if (next >= total) return Promise.resolve();
-      var f = files[next++];
+      var f = todo[next++];
       return App.api('apiUploadFile', [created.jobId, created.trackToken, {
         fileName: f.name, mimeType: f.type, dataB64: f.dataB64
-      }]).catch(function (err) {
-        App.toast('อัปโหลดไฟล์ "' + f.name + '" ไม่สำเร็จ: ' + err.message, 'err');
+      }]).then(function () { f.sent = true; }, function (err) {
+        failed.push({ name: f.name, error: err.message });
       }).then(function () {
         done++;
         App.loading(true, 'กำลังอัปโหลดไฟล์แนบ ' + done + ' จาก ' + total + '...');
@@ -654,7 +708,7 @@ var Form = (function () {
     }
     var workers = [];
     for (var i = 0; i < Math.min(3, total); i++) workers.push(worker());
-    return Promise.all(workers);
+    return Promise.all(workers).then(function () { return failed; });
   }
 
   function finalize() {
@@ -684,12 +738,12 @@ var Form = (function () {
     pendingReads = 0;
     renderFiles();
     created = null;
+    submitKey = '';
     designerId = null;
     document.getElementById('f-designer-wrap').classList.remove('dp-invalid');
     renderDesigners();
     Workload.focus(null);
-    document.getElementById('form-done').classList.add('d-none');
-    document.getElementById('form-body').classList.remove('d-none');
+    showOnly('form-body');
     restoreContact();
     showStep(1);
     if (goToForm) App.go('form');
@@ -705,7 +759,8 @@ var Form = (function () {
     init: init, next: next, back: back, addItem: addItem, removeItem: removeItem,
     updateItem: updateItem, updateItemQuiet: updateItemQuiet, toggleChannel: toggleChannel,
     onDeptChange: onDeptChange, onDueChange: onDueChange, pickFiles: pickFiles,
-    removeFile: removeFile, reset: reset, goTrackResult: goTrackResult,
+    removeFile: removeFile, reset: reset, goTrackResult: goTrackResult, retry: retry,
+    confirmWithoutFiles: confirmWithoutFiles,
     forgetContact: forgetContact, applySettings: applySettings,
     renderDesigners: renderDesigners, pickDesigner: pickDesigner, setDesigners: setDesigners
   };

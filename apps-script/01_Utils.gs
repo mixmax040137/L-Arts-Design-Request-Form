@@ -185,6 +185,12 @@ function unb64url_(s) {
   return Utilities.newBlob(Utilities.base64DecodeWebSafe(padded)).getDataAsString();
 }
 
+/** ชื่อหน่วยงานปัจจุบัน (คำขอเก่าที่เก็บชื่อเดิมไว้จะนับรวมกับชื่อใหม่) */
+function canonicalDepartment_(name) {
+  var d = str_(name);
+  return Object.prototype.hasOwnProperty.call(DEPARTMENT_ALIASES, d) ? DEPARTMENT_ALIASES[d] : d;
+}
+
 /** HMAC-SHA256 คืนค่าเป็น base64url */
 function hmac_(message, key) {
   var bytes = Utilities.computeHmacSha256Signature(String(message), String(key));

@@ -152,6 +152,9 @@ export async function callGas(url, body, timeoutMs) {
     const t = await res.text();
     let data;
     try { data = JSON.parse(t); } catch (e) {
+      if (res.status >= 500 || res.status === 429) {
+        return { ok: false, error: 'Apps Script ตอบช้าหรือขัดข้องชั่วคราว (HTTP ' + res.status + ') ระบบจะลองส่งใหม่เอง ไม่ต้องทำอะไร' };
+      }
       return { ok: false, error: 'Apps Script ตอบกลับไม่ใช่ข้อมูล (HTTP ' + res.status + ') — ตรวจว่า Deploy เป็นเว็บแอปที่ทุกคนเข้าถึงได้ และอัปเดตโค้ดเป็นรุ่นที่มีไฟล์ 15_Bridge แล้ว' };
     }
     if (!data || typeof data !== 'object') return { ok: false, error: 'Apps Script ตอบกลับไม่ถูกต้อง' };
@@ -495,7 +498,8 @@ export class LartsDesign {
       cacheGet: (k) => s.cacheGet(k),
       cachePut: (k, v, t) => s.cachePut(k, v, t),
       cacheRemove: (k) => s.cacheRemove(k),
-      enqueue: (op) => { s.ops.push(op); },
+      // อีเมลมีรหัสประจำฉบับ Apps Script จะได้ไม่ส่งซ้ำเมื่อต้องส่งชุดเดิมอีกครั้ง
+      enqueue: (op) => { s.ops.push(op.t === 'mail' ? Object.assign({ id: crypto.randomUUID() }, op) : op); },
       schedule: (handler, ms) => { s.sched.push({ h: handler, at: Date.now() + Math.max(1000, ms) }); },
       origin: () => s.getProp(P.ORIGIN) || '',
       io: (kind, args) => self.ioSync(kind, args),
@@ -880,7 +884,7 @@ export class LartsDesign {
     throw e;
   }
 
-  /** ใบอนุญาตอัปโหลด (หนึ่งใบต่อไฟล์ ผูกกับขนาดไฟล์ ใช้ได้ครั้งเดียว อายุ 15 นาที) */
+  /** ใบอนุญาตอัปโหลด (หนึ่งใบต่อไฟล์ ผูกกับขนาดไฟล์ ใช้ได้ครั้งเดียว อายุตาม TICKET_TTL_MS) */
   async uploadTicket(body) {
     const fn = String(body.fn || '');
     if (!API_SET.has(fn)) return { ok: false, error: 'ไม่พบคำสั่งนี้ กรุณารีเฟรชหน้า' };
@@ -1018,6 +1022,8 @@ export class LartsDesign {
       pending: s.outboxCount(),
       lastOk: s.getProp(P.LAST_OK) || '',
       lastError: s.getProp(P.LAST_ERR) || '',
+      // ส่งสำเร็จหลังจากข้อผิดพลาดนั้นแล้ว (ทั้งสองค่าขึ้นต้นด้วยเวลาไทยรูปแบบเดียวกัน)
+      errorResolved: String(s.getProp(P.LAST_OK) || '') > String(s.getProp(P.LAST_ERR) || '').slice(0, 19),
       mailErrors,
       version: this.app.version
     };

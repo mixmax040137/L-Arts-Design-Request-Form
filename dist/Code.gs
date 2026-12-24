@@ -26,7 +26,7 @@ var APP = {
   SHORT_NAME: 'L-Arts Design Request',
   ORG: 'ฝ่ายสื่อสารองค์กร คณะศิลปศาสตร์ มหาวิทยาลัยธรรมศาสตร์',
   ORG_SHORT: 'คณะศิลปศาสตร์ มธ.',
-  VERSION: '1.2.0',
+  VERSION: '1.2.1',
   TIMEZONE: 'Asia/Bangkok',
   ROOT_FOLDER_NAME: 'Design Request System'
 };
@@ -166,29 +166,29 @@ var CHANNELS = [
  * คำขอเดิมเก็บชื่อหน่วยงานเป็นข้อความ แก้รายชื่อนี้แล้วข้อมูลเดิมไม่เปลี่ยน
  */
 var DEPARTMENT_GROUPS = [
-  { group: 'สาขาวิชา (ปริญญาตรี หลักสูตรปกติ)', items: [
-    'สาขาวิชาภาษาไทย',
-    'สาขาวิชาภาษาอังกฤษ',
+  // 21 สาขา ชื่อและลำดับตรงกับ https://arts.tu.ac.th/th/teacherlarts (ตรวจล่าสุด 24 ธ.ค. 2569)
+  { group: 'สาขาวิชา', items: [
+    'สาขาวิชาบรรณารักษศาสตร์และสารสนเทศศาสตร์',
+    'สาขาวิชาประวัติศาสตร์',
+    'สาขาวิชาปรัชญา',
+    'สาขาวิชาภาษาศาสตร์',
     'สาขาวิชาภาษาและวรรณคดีอังกฤษ',
+    'สาขาวิชาภาษาสเปนและลาตินอเมริกันศึกษา',
     'สาขาวิชาภาษาฝรั่งเศส',
     'สาขาวิชาภาษาเยอรมัน',
     'สาขาวิชาภาษารัสเซีย',
     'สาขาวิชาภาษาจีน',
     'สาขาวิชาภาษาญี่ปุ่น',
-    'สาขาวิชาภาษาศาสตร์',
-    'สาขาวิชาบรรณารักษศาสตร์และสารสนเทศศาสตร์',
-    'สาขาวิชาประวัติศาสตร์',
-    'สาขาวิชาปรัชญา',
-    'สาขาวิชาสเปนและลาตินอเมริกันศึกษา',
+    'สาขาวิชาภาษาไทย',
+    'สาขาวิชาภาษาอังกฤษ',
     'สาขาวิชาจิตวิทยา',
-    'สาขาวิชาภูมิศาสตร์และภูมิสารสนเทศ'
-  ] },
-  { group: 'หลักสูตรพิเศษและหลักสูตรนานาชาติ', items: [
-    'สาขาวิชาการแปลและล่ามในยุคดิจิทัล',
+    'สาขาวิชาภูมิศาสตร์',
+    'สาขาวิชาเอเชียศึกษา',
+    'สาขาวิชาการแปลและการล่ามในยุคดิจิทัล',
+    'สาขาวิชารัสเซียและยูเรเซียศึกษา',
     'สาขาวิชาเอเชียตะวันออกเฉียงใต้ศึกษา',
-    'สาขาวิชารัสเซียและยูเรเชียศึกษา',
-    'สาขาวิชานานาชาติศึกษาและการสื่อสารระดับสากล (IGC)',
-    'สาขาวิชาการสื่อสารเชิงธุรกิจ (BC)'
+    'สาขาวิชาการสื่อสารธุรกิจ',
+    'สาขาวิชานานาชาติศึกษาและการสื่อสารระดับสากล'
   ] },
   { group: 'บัณฑิตศึกษา (ปริญญาโทและเอก)', items: [
     'สาขาวิชาญี่ปุ่นศึกษา',
@@ -237,6 +237,20 @@ var DEPARTMENTS = (function () {
   all.push('อื่น ๆ');
   return all;
 })();
+
+/**
+ * ชื่อเดิมของสาขาวิชาที่เปลี่ยนให้ตรงกับเว็บคณะ (ชื่อเดิม: ชื่อปัจจุบัน)
+ * คำขอเก่ายังเก็บชื่อเดิมไว้ในชีต แต่รายงานและหน้าจอนับรวมเป็นสาขาเดียวกันด้วย canonicalDepartment_()
+ * เปลี่ยนชื่อหน่วยงานครั้งต่อไปให้เพิ่มชื่อเดิมที่นี่เสมอ ไม่เช่นนั้นสถิติจะแยกเป็นสองแถว
+ */
+var DEPARTMENT_ALIASES = {
+  'สาขาวิชาสเปนและลาตินอเมริกันศึกษา': 'สาขาวิชาภาษาสเปนและลาตินอเมริกันศึกษา',
+  'สาขาวิชาภูมิศาสตร์และภูมิสารสนเทศ': 'สาขาวิชาภูมิศาสตร์',
+  'สาขาวิชาการแปลและล่ามในยุคดิจิทัล': 'สาขาวิชาการแปลและการล่ามในยุคดิจิทัล',
+  'สาขาวิชารัสเซียและยูเรเชียศึกษา': 'สาขาวิชารัสเซียและยูเรเซียศึกษา',
+  'สาขาวิชานานาชาติศึกษาและการสื่อสารระดับสากล (IGC)': 'สาขาวิชานานาชาติศึกษาและการสื่อสารระดับสากล',
+  'สาขาวิชาการสื่อสารเชิงธุรกิจ (BC)': 'สาขาวิชาการสื่อสารธุรกิจ'
+};
 
 /** ระดับความเร่งด่วน คำนวณจากจำนวนวันก่อนกำหนดส่ง */
 var PRIORITY = {
@@ -504,6 +518,12 @@ function unb64url_(s) {
   var padded = String(s);
   while (padded.length % 4 !== 0) padded += '=';
   return Utilities.newBlob(Utilities.base64DecodeWebSafe(padded)).getDataAsString();
+}
+
+/** ชื่อหน่วยงานปัจจุบัน (คำขอเก่าที่เก็บชื่อเดิมไว้จะนับรวมกับชื่อใหม่) */
+function canonicalDepartment_(name) {
+  var d = str_(name);
+  return Object.prototype.hasOwnProperty.call(DEPARTMENT_ALIASES, d) ? DEPARTMENT_ALIASES[d] : d;
 }
 
 /** HMAC-SHA256 คืนค่าเป็น base64url */
@@ -1679,7 +1699,15 @@ function createRequest_(payload) {
   var designer = requesterDesigner_(pick_(payload, 'designerId', ''));
   var pooled = !designer && str_(pick_(payload, 'designerId', '')) === DESIGNER_POOL;
 
+  // รหัสการส่งจากหน้าเว็บ: เซิร์ฟเวอร์บันทึกแล้วแต่คำตอบหายระหว่างทาง กดส่งซ้ำต้องได้คำขอใบเดิม ไม่ใช่ใบใหม่
+  var submitKey = str_(pick_(payload, 'submitKey', ''));
+  submitKey = /^[A-Za-z0-9-]{20,64}$/.test(submitKey) ? 'submitted:' + submitKey : '';
+
   return withLock_(function () {
+    var cache = CacheService.getScriptCache();
+    var previous = submitKey ? cache.get(submitKey) : null;
+    if (previous) return JSON.parse(previous);
+
     var jobId = newJobId_();
     var folder = createJobFolder_(jobId, data.projectName);
     var now = nowIso_();
@@ -1752,7 +1780,7 @@ function createRequest_(payload) {
       logTimeline_(jobId, data.requesterName, 'ASSIGN', '', '', 'ผู้ขอเลือกให้ฝ่ายฯ จัดสรรผู้ออกแบบให้');
     }
 
-    return {
+    var result = {
       jobId: jobId,
       trackToken: row.trackToken,
       designerName: designer ? designer.name : '',
@@ -1761,6 +1789,8 @@ function createRequest_(payload) {
       maxFileMB: getSettingInt_('maxFileMB', 10),
       allowedFileTypes: getSetting_('allowedFileTypes', DEFAULT_SETTINGS.allowedFileTypes)
     };
+    if (submitKey) cache.put(submitKey, JSON.stringify(result), 21600);
+    return result;
   });
 }
 
@@ -2153,7 +2183,7 @@ function getPublicView_(jobId, email, token) {
     priority: priorityInfo_(livePriority_(req)).label,
     projectName: req.projectName,
     requesterName: req.requesterName,
-    department: req.department,
+    department: canonicalDepartment_(req.department),
     designer: publicDesignerOf_(req.assignedTo),
     createdAt: str_(req.createdAt),
     dueDate: str_(req.dueDate),
@@ -2543,9 +2573,11 @@ function resetAllRequests_(actor) {
  * รายการคำขอสำหรับหน้าเจ้าหน้าที่
  * filter: { status, priority, q, from, to, assignedTo }
  */
-function listRequests_(filter) {
+function listRequests_(filter, options) {
   var f = filter || {};
+  // คิวงานแสดงเฉพาะชีตหลัก ส่วนรายงาน (includeArchive) ต้องรวมงานที่ย้ายไปเก็บถาวรให้ตรงกับแดชบอร์ด
   var rows = readAll_(SHEET.REQUESTS);
+  if (options && options.includeArchive) rows = rows.concat(readArchive_(SHEET.REQUESTS));
   var status = str_(f.status).toUpperCase();
   var priority = str_(f.priority).toUpperCase();
   var q = str_(f.q).toLowerCase();
@@ -2611,7 +2643,7 @@ function listRowView_(r, lastReplyAt) {
     requesterName: str_(r.requesterName),
     requesterEmail: str_(r.requesterEmail),
     requesterPhone: phoneOut_(r.requesterPhone),
-    department: str_(r.department),
+    department: canonicalDepartment_(r.department),
     projectName: str_(r.projectName),
     dueDate: str_(r.dueDate),
     eventDate: str_(r.eventDate),
@@ -2876,7 +2908,7 @@ function listAssetLibrary_(filter) {
       if (!found) return false;
     }
     if (q) {
-      var hay = [r.jobId, r.projectName, r.department, r.requesterName].join(' ').toLowerCase();
+      var hay = [r.jobId, r.projectName, canonicalDepartment_(r.department), r.requesterName].join(' ').toLowerCase();
       if (hay.indexOf(q) < 0) return false;
     }
     return true;
@@ -2893,7 +2925,7 @@ function listAssetLibrary_(filter) {
     return {
       jobId: r.jobId,
       projectName: r.projectName,
-      department: r.department,
+      department: canonicalDepartment_(r.department),
       deliveredAt: str_(r.deliveredAt),
       folderUrl: str_(r.folderUrl),
       media: items.map(function (it) { return str_(it.mediaLabel); }).join(', '),
@@ -4076,7 +4108,7 @@ function getStats_(filter) {
   // นับตามหน่วยงาน
   var deptCount = {};
   for (var q = 0; q < rows.length; q++) {
-    var dept = str_(rows[q].department) || 'ไม่ระบุ';
+    var dept = canonicalDepartment_(rows[q].department) || 'ไม่ระบุ';
     deptCount[dept] = (deptCount[dept] || 0) + 1;
   }
   var byDepartment = Object.keys(deptCount).map(function (label) {
@@ -4227,9 +4259,9 @@ function sdOf_(vals) {
 
 /** ข้อมูลสำหรับส่งออกเป็น CSV (รายงานประจำปี) */
 function exportRows_(filter) {
-  var rows = listRequests_(filter || {});
+  var rows = listRequests_(filter || {}, { includeArchive: true });
   var media = {};
-  var items = readAll_(SHEET.DELIVERABLES);
+  var items = readAll_(SHEET.DELIVERABLES).concat(readArchive_(SHEET.DELIVERABLES));
   for (var i = 0; i < items.length; i++) {
     var id = str_(items[i].jobId);
     var label = str_(items[i].mediaLabel) + (int_(items[i].quantity) > 1 ? ' x' + int_(items[i].quantity) : '');
@@ -4241,10 +4273,10 @@ function exportRows_(filter) {
     .concat(FEEDBACK_ITEMS.map(function (it) { return 'คะแนน' + it.label; }))
     .concat(['ความเห็นผู้ขอ']);
   var feedback = {};
-  var fb = readAll_(SHEET.FEEDBACK);
+  var fb = readAll_(SHEET.FEEDBACK).concat(readArchive_(SHEET.FEEDBACK));
   for (var f = 0; f < fb.length; f++) feedback[str_(fb[f].jobId)] = fb[f];
   var itemsByJob = {};
-  var fi = readAll_(SHEET.FEEDBACK_ITEMS);
+  var fi = readAll_(SHEET.FEEDBACK_ITEMS).concat(readArchive_(SHEET.FEEDBACK_ITEMS));
   for (var g = 0; g < fi.length; g++) itemsByJob[str_(fi[g].jobId)] = fi[g];
   var body = rows.map(function (r) {
     var rating = feedback[str_(r.jobId)];
@@ -4383,6 +4415,7 @@ function bootstrapData_() {
     mediaTypes: MEDIA_TYPES,
     departments: DEPARTMENTS,
     departmentGroups: DEPARTMENT_GROUPS,
+    departmentAliases: DEPARTMENT_ALIASES,
     channels: CHANNELS,
     statusFlow: STATUS_FLOW.map(function (k) {
       return { key: k, label: STATUS[k].label, en: STATUS[k].en, step: STATUS[k].step };
@@ -4588,7 +4621,7 @@ function adminJobView_(jobId) {
       requesterName: str_(r.requesterName),
       requesterEmail: str_(r.requesterEmail),
       requesterPhone: phoneOut_(r.requesterPhone),
-      department: str_(r.department),
+      department: canonicalDepartment_(r.department),
       lineId: str_(r.lineId),
       projectName: str_(r.projectName),
       eventDate: str_(r.eventDate),
@@ -6273,6 +6306,7 @@ function bridgeDrive_(op) {
 function bridgeBatch_(ops) {
   return withLock_(function () {
     var mailErrors = [];
+    var sentMail = CacheService.getScriptCache();
     var touchedArchive = false;
     for (var i = 0; i < ops.length; i++) {
       var op = ops[i] || {};
@@ -6281,8 +6315,12 @@ function bridgeBatch_(ops) {
       else if (op.t === 'prop') bridgeProp_(op);
       else if (op.t === 'drive') bridgeDrive_(op);
       else if (op.t === 'mail') {
+        // Cloudflare ส่งชุดเดิมซ้ำเมื่อคำตอบของเราไปไม่ถึง (หมดเวลา) อีเมลที่ส่งไปแล้วต้องไม่ส่งอีก
+        var sentKey = str_(op.id) ? 'bm:' + str_(op.id) : '';
+        if (sentKey && sentMail.get(sentKey)) continue;
         try {
           MailApp.sendEmail(op.m);
+          if (sentKey) sentMail.put(sentKey, '1', 21600);
         } catch (err) {
           mailErrors.push({ to: str_(op.m && op.m.to), subject: str_(op.m && op.m.subject), error: String(err && err.message || err) });
         }

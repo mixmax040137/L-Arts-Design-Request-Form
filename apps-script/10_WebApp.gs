@@ -116,6 +116,7 @@ function bootstrapData_() {
     mediaTypes: MEDIA_TYPES,
     departments: DEPARTMENTS,
     departmentGroups: DEPARTMENT_GROUPS,
+    departmentAliases: DEPARTMENT_ALIASES,
     channels: CHANNELS,
     statusFlow: STATUS_FLOW.map(function (k) {
       return { key: k, label: STATUS[k].label, en: STATUS[k].en, step: STATUS[k].step };
@@ -321,7 +322,7 @@ function adminJobView_(jobId) {
       requesterName: str_(r.requesterName),
       requesterEmail: str_(r.requesterEmail),
       requesterPhone: phoneOut_(r.requesterPhone),
-      department: str_(r.department),
+      department: canonicalDepartment_(r.department),
       lineId: str_(r.lineId),
       projectName: str_(r.projectName),
       eventDate: str_(r.eventDate),
