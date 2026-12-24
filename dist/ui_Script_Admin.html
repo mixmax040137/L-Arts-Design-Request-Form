@@ -504,7 +504,7 @@ var Admin = (function () {
               '<div style="color:' + (r.draftOverdue ? 'var(--danger)' : (r.draftDaysLeft <= 1 ? 'var(--warning)' : 'inherit')) + '">' +
               App.thaiDate(r.draftDue) + ' (' + (r.draftOverdue ? 'เกินมา ' + Math.abs(r.draftDaysLeft) + ' วัน'
                 : (r.draftDaysLeft === 0 ? 'วันนี้' : 'อีก ' + r.draftDaysLeft + ' วัน')) + ')</div></div>' : '') +
-          '</div>' +
+          '</div>' + App.calendarHtml(data.calendar) +
           (r.infoRequest ? '<div class="info-box mt-3"><div class="fw-semibold mb-1" style="color:var(--danger)">' +
             '<i class="bi bi-hourglass-split me-1"></i>รอผู้ขอตอบข้อมูลเพิ่มเติม ตั้งแต่ ' +
             App.thaiDate(r.infoRequest.at, true) + '</div>' +
@@ -677,35 +677,37 @@ var Admin = (function () {
       edItemHtml({ mediaType: App.getCfg().mediaTypes[0].key, quantity: 1 }));
   }
 
-  /** เปิดฟอร์มแก้ไขข้อมูลคำขอ (draft = ค่าที่กรอกค้างไว้ เมื่อบันทึกไม่ผ่านแล้วเปิดใหม่) */
-  function editRequest(draft) {
-    if (!currentJob || !currentJob.edit) return;
-    var e = draft || currentJob.edit;
+  /** ฟอร์มแก้ไขข้อมูลคำขอ own = ผู้ขอแก้เองจากหน้าติดตาม (ไม่มีข้อมูลติดต่อ) */
+  function editFormHtml(e, own) {
     var cfg = App.getCfg();
     var sizes = {};
     cfg.mediaTypes.forEach(function (m) { (m.sizes || []).forEach(function (z) { sizes[z] = true; }); });
     var channels = cfg.channels.slice();
     (e.channels || []).forEach(function (c) { if (channels.indexOf(c) < 0) channels.push(c); });
 
-    var html =
+    return (
       '<datalist id="ed-size-list">' + Object.keys(sizes).map(function (z) {
         return '<option value="' + App.esc(z) + '">'; }).join('') + '</datalist>' +
       '<datalist id="ed-dept-list">' + cfg.departments.map(function (d) {
         return '<option value="' + App.esc(d) + '">'; }).join('') + '</datalist>' +
-      '<div class="rules-box mb-3" style="font-size:.88rem">แก้เฉพาะช่องที่ต้องการ ระบบบันทึกในประวัติว่าใครแก้อะไร ' +
-        'ถ้าแก้ข้อมูลที่ใช้สรุปโจทย์ ระบบจะสรุป Design Brief ใหม่ให้อัตโนมัติ</div>' +
+      '<div class="rules-box mb-3" style="font-size:.88rem">' + (own
+        ? 'แก้เฉพาะช่องที่ต้องการ ระบบจะแจ้งเจ้าหน้าที่ให้ทันที หากต้องการเปลี่ยนข้อมูลติดต่อ ผู้ออกแบบ หรือไฟล์แนบ กรุณาติดต่อ ' +
+          App.esc(cfg.settings.contactEmail)
+        : 'แก้เฉพาะช่องที่ต้องการ ระบบบันทึกในประวัติว่าใครแก้อะไร ' +
+          'ถ้าแก้ข้อมูลที่ใช้สรุปโจทย์ ระบบจะสรุป Design Brief ใหม่ให้อัตโนมัติ') + '</div>' +
       '<div class="row g-2">' +
         '<div class="col-12 set-group">โครงการ</div>' +
         edField('ed-projectName', 'ชื่อโครงการ / กิจกรรม', e.projectName, { col: 'col-12', req: true }) +
         edField('ed-dueDate', 'กำหนดใช้งาน', e.dueDate, { type: 'date', req: true }) +
         edField('ed-eventDate', 'วันจัดกิจกรรม', e.eventDate, { type: 'date' }) +
         edField('ed-rushReason', 'เหตุผลความเร่งด่วน', e.rushReason, { col: 'col-12' }) +
+        (own ? '' :
         '<div class="col-12 set-group mt-2">ผู้ประสานงาน</div>' +
         edField('ed-requesterName', 'ชื่อ-นามสกุล', e.requesterName, { req: true }) +
         edField('ed-department', 'หน่วยงาน', e.department, { list: 'ed-dept-list', req: true }) +
         edField('ed-requesterEmail', 'อีเมล', e.requesterEmail, { type: 'email', req: true }) +
         edField('ed-requesterPhone', 'โทรศัพท์', e.requesterPhone, { type: 'tel' }) +
-        edField('ed-lineId', 'LINE ID', e.lineId) +
+        edField('ed-lineId', 'LINE ID', e.lineId)) +
         '<div class="col-12 set-group mt-2">รายละเอียดงาน</div>' +
         edField('ed-objective', 'วัตถุประสงค์', e.objective, { type: 'textarea', col: 'col-12', req: true }) +
         edField('ed-targetAudience', 'กลุ่มเป้าหมาย', e.targetAudience, { req: true }) +
@@ -723,8 +725,13 @@ var Admin = (function () {
         '<div class="col-12"><div id="ed-items">' + (e.deliverables || []).map(edItemHtml).join('') + '</div>' +
           '<button type="button" class="btn btn-sm btn-ghost" onclick="Admin.editAddItem()">' +
           '<i class="bi bi-plus-lg me-1"></i>เพิ่มชิ้นงาน</button></div>' +
-      '</div>';
+      '</div>');
+  }
 
+  /** เปิดฟอร์มแก้ไขข้อมูลคำขอ (draft = ค่าที่กรอกค้างไว้ เมื่อบันทึกไม่ผ่านแล้วเปิดใหม่) */
+  function editRequest(draft) {
+    if (!currentJob || !currentJob.edit) return;
+    var html = editFormHtml(draft || currentJob.edit, false);
     App.prompt({
       title: 'แก้ไขข้อมูลคำขอ ' + currentJob.request.jobId, html: html, size: 'lg', okLabel: 'บันทึกการแก้ไข',
       checkbox: { label: 'ส่งอีเมลแจ้งผู้ขอว่ามีการปรับข้อมูล', checked: false,
@@ -2474,7 +2481,7 @@ var Admin = (function () {
   return {
     init: init, isLoggedIn: isLoggedIn, login: login, logout: logout, onEnter: onEnter,
     setPendingJob: setPendingJob, loadQueue: loadQueue, renderQueue: renderQueue,
-    editRequest: editRequest, editAddItem: editAddItem, editMediaChange: editMediaChange,
+    editFormHtml: editFormHtml, readEditForm: readEditForm, editRequest: editRequest, editAddItem: editAddItem, editMediaChange: editMediaChange,
     calMove: calMove, calToggle: calToggle, editResource: editResource, deleteResource: deleteResource,
     resKindChange: resKindChange, archivePreview: archivePreview,
     setQueueView: setQueueView, openJob: openJob, copyTrackLink: copyTrackLink,

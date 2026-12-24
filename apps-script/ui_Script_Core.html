@@ -111,6 +111,17 @@ var App = (function () {
   }
 
   /** กล่องยืนยัน/กรอกข้อความแบบใช้ซ้ำ คืน Promise ของค่าที่กรอก */
+  /** ปุ่มเพิ่มลง Google Calendar (ลิงก์จาก calendarLinks_) */
+  function calendarHtml(links) {
+    if (!links || links.length === 0) return '';
+    return '<div class="d-flex flex-wrap gap-2 align-items-center mt-3">' +
+      '<span class="detail-label mb-0"><i class="bi bi-calendar-plus me-1"></i>เพิ่มลง Google Calendar</span>' +
+      links.map(function (l) {
+        return '<a class="btn btn-sm btn-ghost" target="_blank" rel="noopener" href="' + esc(l.url) + '">' +
+          esc(l.label) + ' ' + thaiDate(l.date) + '</a>';
+      }).join('') + '</div>';
+  }
+
   function prompt(options) {
     return new Promise(function (resolve) {
       var o = options || {};
@@ -148,6 +159,7 @@ var App = (function () {
       var okBtn = document.getElementById('gm-ok');
       var fresh = okBtn.cloneNode(true);
       fresh.textContent = o.okLabel || 'ยืนยัน';
+      okBtn.parentNode.querySelector('[data-bs-dismiss]').textContent = o.cancelLabel || 'ยกเลิก';
       okBtn.parentNode.replaceChild(fresh, okBtn);
 
       var modalEl = document.getElementById('genericModal');
@@ -443,7 +455,7 @@ var App = (function () {
 
   return {
     init: init, api: api, go: go, scrollTop: scrollTop,
-    recordStep: recordStep, backStep: backStep, syncUrl: syncUrl, toast: toast, loading: loading, prompt: prompt,
+    recordStep: recordStep, backStep: backStep, syncUrl: syncUrl, toast: toast, loading: loading, prompt: prompt, calendarHtml: calendarHtml,
     toggleCi: toggleCi, esc: esc, nl2br: nl2br, thaiDate: thaiDate, shortDate: shortDate, todayStr: todayStr,
     daysUntil: daysUntil, bytes: bytes, showGuide: showGuide, applySettings: applySettings,
     setDesigners: setDesigners,

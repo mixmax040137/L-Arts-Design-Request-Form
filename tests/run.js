@@ -3727,6 +3727,162 @@ group('32. จำเลขที่คำขอไม่ได้ ยื่น�
   });
 }
 
+group('33. ผู้ขอแก้ไข ยกเลิก เพิ่มลงปฏิทิน และรุ่นของส่วนเชื่อมต่อ');
+
+{
+  const OWN = 'somchai@arts.tu.ac.th';
+  const loginAdmin = (app) => app.ctx.login_('pr@arts.tu.ac.th', 'SuperSecret123').token;
+  const submit = (app, over) => {
+    const job = app.ctx.createRequest_(samplePayload(Object.assign({ requesterEmail: OWN }, over || {})));
+    app.ctx.finalizeRequest_(job.jobId);
+    app.state.outbox.length = 0;
+    return job;
+  };
+  const row = (app, id) => app.ctx.findBy_('Requests', 'jobId', id);
+  const day = (n) => { const d = new Date(Date.now() + n * 86400000); return new Date(d.getTime() + 7 * 3600000).toISOString().slice(0, 10); };
+
+  test('ผู้ขอแก้ไขคำขอเอง: บันทึก ลงประวัติที่ผู้ขอเห็น แจ้งเจ้าหน้าที่และผู้ขอ', () => {
+    const app = bootstrapApp();
+    const job = submit(app);
+    const form = app.ctx.apiOwnRequestForm(job.jobId, OWN, '');
+    assertEqual(form.ok, true, form.error);
+    assert(!/requesterEmail|requesterPhone|lineId/.test(JSON.stringify(form.data)), 'ไม่ส่งข้อมูลติดต่อออกไป');
+    const res = app.ctx.apiEditOwnRequest(job.jobId, '', job.trackToken, { projectName: 'ชื่อใหม่ <b>x</b>', dueDate: day(40) });
+    assertEqual(res.ok, true, res.error);
+    assertEqual(res.data.changes.length, 2);
+    assertEqual(row(app, job.jobId).projectName, 'ชื่อใหม่ <b>x</b>');
+    assertEqual(row(app, job.jobId).briefStatus, 'PENDING');
+    const view = app.ctx.apiTrack(job.jobId, OWN, '').data;
+    assert(view.timeline.some((t) => t.action === 'REQ_EDIT'));
+    assertEqual(view.canEdit, true);
+    const mails = app.state.outbox;
+    assert(mails.some((m) => m.to.indexOf('pr@arts.tu.ac.th') >= 0 && /ผู้ขอแก้ไขข้อมูลคำขอ/.test(m.subject)), 'แจ้งเจ้าหน้าที่');
+    const own = mails.filter((m) => m.to === OWN)[0];
+    assert(own && /ท่านไม่ได้เป็นผู้แก้ไข/.test(own.htmlBody) && /แก้วันที่ในปฏิทิน/.test(own.htmlBody), 'แจ้งผู้ขอ');
+    mails.forEach((m) => assert(m.htmlBody.indexOf('<b>x</b>') < 0, 'ต้อง escape'));
+  });
+
+  test('ผู้ขอแก้ข้อมูลติดต่อ ผู้ออกแบบ หรือสถานะผ่านคำสั่งนี้ไม่ได้', () => {
+    const app = bootstrapApp();
+    const job = submit(app);
+    const before = JSON.stringify(row(app, job.jobId));
+    const res = app.ctx.apiEditOwnRequest(job.jobId, OWN, '', { requesterEmail: 'evil@x.com', requesterPhone: '0999999999',
+      requesterName: 'คนอื่น', department: 'อื่น', assignedTo: 'x', status: 'DELIVERED', revisionLimit: 99 });
+    assertEqual(res.ok, true);
+    assertEqual(res.data.changes.length, 0);
+    assertEqual(JSON.stringify(row(app, job.jobId)), before);
+    assertEqual(app.state.outbox.length, 0);
+    [null, 'x', 5, []].forEach((p) => assertEqual(app.ctx.apiEditOwnRequest(job.jobId, OWN, '', p).ok, true));
+  });
+
+  test('สิทธิ์: อีเมลหรือ token ผิด แก้ ยกเลิก หรือเปิดฟอร์มไม่ได้', () => {
+    const app = bootstrapApp();
+    const job = submit(app);
+    [['other@x.com', ''], ['', ''], ['', 'bad'], [null, null]].forEach((a) => {
+      assertEqual(app.ctx.apiOwnRequestForm(job.jobId, a[0], a[1]).ok, false);
+      assertEqual(app.ctx.apiEditOwnRequest(job.jobId, a[0], a[1], { notes: 'x' }).ok, false);
+      assertEqual(app.ctx.apiCancelOwnRequest(job.jobId, a[0], a[1], 'ลองยกเลิก').ok, false);
+    });
+    assertEqual(row(app, job.jobId).status, 'NEW');
+  });
+
+  test('เริ่มออกแบบแล้วแก้หรือยกเลิกเองไม่ได้ แม้เจ้าหน้าที่ย้อนสถานะกลับมา', () => {
+    const app = bootstrapApp();
+    const job = submit(app);
+    const check = (st) => {
+      const v = app.ctx.apiTrack(job.jobId, OWN, '').data;
+      assertEqual(v.canEdit, false, st); assertEqual(v.canCancel, false, st);
+      const e = app.ctx.apiEditOwnRequest(job.jobId, OWN, '', { notes: 'x' });
+      assertEqual(e.ok, false); assert(/ติดต่อฝ่ายสื่อสารองค์กร/.test(e.error), e.error);
+      assertEqual(app.ctx.apiCancelOwnRequest(job.jobId, OWN, '', 'ไม่เอาแล้ว').ok, false, st);
+      assertEqual(app.ctx.apiOwnRequestForm(job.jobId, OWN, '').ok, false, st);
+    };
+    app.ctx.changeStatus_(job.jobId, 'DESIGNING', 'เจ้าหน้าที่', {}); check('DESIGNING');
+    app.ctx.changeStatus_(job.jobId, 'NEW', 'เจ้าหน้าที่', {}); check('NEW ที่เคยเริ่มแล้ว');
+    app.ctx.changeStatus_(job.jobId, 'INFO_NEEDED', 'เจ้าหน้าที่', { detail: 'ขอไฟล์' }); check('INFO_NEEDED ที่เคยเริ่มแล้ว');
+  });
+
+  test('ผู้ขอยกเลิกเอง: มีเหตุผล แจ้งทุกฝ่าย ออกจากคิวสาธารณะ และยกเลิกซ้ำไม่ได้', () => {
+    const app = bootstrapApp();
+    const t = loginAdmin(app);
+    const d = app.ctx.apiAdminSaveDesigner(t, { name: 'ดาว รักงาน', email: 'dao@arts.tu.ac.th' }).data.designer;
+    const job = submit(app, { designerId: d.id });
+    assertEqual(app.ctx.apiCancelOwnRequest(job.jobId, OWN, '', ' ').ok, false);
+    assertEqual(app.ctx.apiPublicWorkload().data.jobs.length, 1);
+    const res = app.ctx.apiCancelOwnRequest(job.jobId, OWN, '', 'งดจัดโครงการ');
+    assertEqual(res.ok, true, res.error);
+    const r = row(app, job.jobId);
+    assertEqual(r.status, 'CANCELLED');
+    assertEqual(r.cancelReason, 'ผู้ขอยกเลิกเอง: งดจัดโครงการ');
+    assertEqual(app.ctx.apiPublicWorkload().data.jobs.length, 0);
+    assert(app.state.outbox.some((m) => /dao@arts/.test(m.to) && /pr@arts/.test(m.to) && /ผู้ขอยกเลิกคำขอ/.test(m.subject)));
+    assert(app.state.outbox.some((m) => m.to === OWN && /ยกเลิก/.test(m.htmlBody)));
+    assertEqual(app.ctx.apiCancelOwnRequest(job.jobId, OWN, '', 'อีกครั้ง').ok, false);
+    assertEqual(app.ctx.apiTrack(job.jobId, OWN, '').data.calendar.length, 0);
+  });
+
+  test('ระหว่างรอข้อมูลเพิ่มเติมยกเลิกได้ แต่แก้ฟอร์มไม่ได้ (ให้ตอบในกล่องคำถาม)', () => {
+    const app = bootstrapApp();
+    const job = submit(app);
+    app.ctx.changeStatus_(job.jobId, 'INFO_NEEDED', 'เจ้าหน้าที่', { detail: 'ขอไฟล์' });
+    const v = app.ctx.apiTrack(job.jobId, OWN, '').data;
+    assertEqual(v.canEdit, false); assertEqual(v.canCancel, true);
+    assertEqual(app.ctx.apiCancelOwnRequest(job.jobId, OWN, '', 'ไม่จัดแล้ว').ok, true);
+  });
+
+  test('แก้กำหนดใช้งาน: วันย้อนหลังไม่ได้ งานด่วนต้องมีเหตุผล ช่องอื่นไม่ติดกติกานี้', () => {
+    const app = bootstrapApp();
+    const job = submit(app);
+    const edit = (p) => app.ctx.apiEditOwnRequest(job.jobId, OWN, '', p);
+    assertEqual(edit({ dueDate: day(-1) }).ok, false);
+    assert(/เหตุผล/.test(edit({ dueDate: day(2) }).error));
+    assertEqual(edit({ dueDate: '' }).ok, false);
+    assertEqual(edit({ deliverables: [] }).ok, false);
+    assertEqual(edit({ dueDate: day(2), rushReason: 'เลื่อนงานเข้ามา' }).ok, true);
+    app.ctx.update_('Requests', row(app, job.jobId)._row, { dueDate: day(-3), rushReason: '' });
+    assertEqual(edit({ notes: 'เพิ่มหมายเหตุ' }).ok, true, 'คำขอที่เลยกำหนดยังแก้ช่องอื่นได้');
+  });
+
+  test('แก้เองได้ไม่เกิน 10 ครั้งต่อคำขอ', () => {
+    const app = bootstrapApp();
+    const job = submit(app);
+    for (let i = 0; i < 10; i++) assertEqual(app.ctx.apiEditOwnRequest(job.jobId, OWN, '', { notes: 'ครั้งที่ ' + i }).ok, true);
+    const r = app.ctx.apiEditOwnRequest(job.jobId, OWN, '', { notes: 'เกิน' });
+    assertEqual(r.ok, false); assert(/10 ครั้ง/.test(r.error));
+    assertEqual(row(app, job.jobId).notes, 'ครั้งที่ 9');
+  });
+
+  test('ลิงก์ Google Calendar: วันถูกต้อง ไม่มี token หรือข้อมูลติดต่อ', () => {
+    const app = bootstrapApp();
+    const due = day(30);
+    const job = submit(app, { dueDate: due, projectName: 'งาน A & B #1' });
+    const cal = app.ctx.apiTrack(job.jobId, OWN, '').data.calendar;
+    assertEqual(cal.map((c) => c.key).join(), 'draft,due');
+    const u = new URL(cal[1].url);
+    assertEqual(u.origin + u.pathname, 'https://calendar.google.com/calendar/render');
+    assert(u.searchParams.get('text').indexOf('งาน A & B #1') > 0);
+    const end = new Date(new Date(due + 'T00:00:00Z').getTime() + 86400000).toISOString().slice(0, 10);
+    assertEqual(u.searchParams.get('dates'), (due + '/' + end).replace(/-/g, ''));
+    cal.forEach((c) => {
+      const text = decodeURIComponent(c.url);
+      assert(text.indexOf(job.trackToken) < 0 && text.indexOf(OWN) < 0 && text.indexOf('&t=') < 0, text);
+    });
+    app.ctx.update_('Requests', row(app, job.jobId)._row, { dueDate: day(-2) });
+    assertEqual(app.ctx.apiTrack(job.jobId, OWN, '').data.calendar.map((c) => c.key).join(), 'draft', 'วันที่ผ่านแล้วไม่แสดง');
+    assertEqual(app.ctx.apiAdminGet(loginAdmin(app), job.jobId).data.calendar.length, 1);
+  });
+
+  test('แก้ส่วนเชื่อมต่อหรือโครงสร้างคอลัมน์แล้วต้องเพิ่ม APP.BRIDGE', () => {
+    const app = bootstrapApp();
+    const src = fs.readFileSync(path.join(SRC_DIR, '15_Bridge.gs'), 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').replace(/\s+/g, '');
+    const print = require('crypto').createHash('sha256').update(src + JSON.stringify(app.ctx.COLUMNS)).digest('hex').slice(0, 16);
+    // เปลี่ยนแล้วกระทบสองฝั่ง: เพิ่ม APP.BRIDGE แล้วเพิ่มบรรทัดใหม่ที่นี่ (ต้องวาง Code.gs ใหม่)
+    const known = { 2: '1ad094bc69ef0559' };
+    assertEqual(print, known[app.ctx.APP.BRIDGE], '15_Bridge.gs หรือ COLUMNS เปลี่ยน');
+  });
+}
+
 /* ==========================================================================
    สรุปผล
    ========================================================================== */

@@ -11,7 +11,11 @@ var APP = {
   SHORT_NAME: 'L-Arts Design Request',
   ORG: 'ฝ่ายสื่อสารองค์กร คณะศิลปศาสตร์ มหาวิทยาลัยธรรมศาสตร์',
   ORG_SHORT: 'คณะศิลปศาสตร์ มธ.',
-  VERSION: '1.4.0',
+  VERSION: '1.5.0',
+  // รุ่นของส่วนที่ Cloudflare กับ Apps Script ใช้ร่วมกัน (15_Bridge.gs และ COLUMNS)
+  // เพิ่มเลขเฉพาะเมื่อแก้ส่วนนี้ แล้วต้องวาง Code.gs ใหม่ แก้แค่หน้าจอหรือตรรกะบน Cloudflare ไม่ต้องเพิ่ม
+  // (1 = รุ่นก่อน 1.5.0 ที่ยังไม่บอกเลขนี้)
+  BRIDGE: 2,
   TIMEZONE: 'Asia/Bangkok',
   ROOT_FOLDER_NAME: 'Design Request System'
 };

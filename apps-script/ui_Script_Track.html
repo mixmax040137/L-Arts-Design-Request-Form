@@ -251,8 +251,17 @@ var Track = (function () {
           '<div class="detail-label mb-1">รายการชิ้นงานที่ขอ</div>' +
           '<ul style="font-size:.88rem;padding-left:1.1rem;margin-bottom:0;line-height:1.9">' +
             deliverables + '</ul>' +
-          '<button type="button" class="btn btn-ghost btn-sm mt-3" onclick="Track.copy()">' +
-            '<i class="bi bi-copy me-1"></i>ยื่นคำขอใหม่จากงานนี้</button>' +
+          App.calendarHtml(view.calendar) +
+          '<div class="d-flex flex-wrap gap-2 mt-3">' +
+            (view.canEdit ? '<button type="button" class="btn btn-ghost btn-sm" onclick="Track.edit()">' +
+              '<i class="bi bi-pencil me-1"></i>แก้ไขคำขอ</button>' : '') +
+            '<button type="button" class="btn btn-ghost btn-sm" onclick="Track.copy()">' +
+              '<i class="bi bi-copy me-1"></i>ยื่นคำขอใหม่จากงานนี้</button>' +
+            (view.canCancel ? '<button type="button" class="btn btn-ghost btn-sm" style="color:var(--danger)" onclick="Track.cancel()">' +
+              '<i class="bi bi-x-circle me-1"></i>ยกเลิกคำขอ</button>' : '') +
+          '</div>' +
+          (view.canCancel ? '<div class="form-text">' + (view.canEdit ? 'แก้ไขและยกเลิก' : 'ยกเลิก') +
+            'เองได้จนกว่าเจ้าหน้าที่จะเริ่มออกแบบ</div>' : '') +
         '</div>' +
       '</div>' +
       actionBox + infoBox(view) + filesBox + feedbackBox(view) + revisionsBox + timelineBox;
@@ -500,7 +509,7 @@ var Track = (function () {
       CREATE: 'ยื่นคำขอเข้าสู่ระบบ', SUBMIT: 'ยืนยันการยื่นคำขอ', STATUS: 'เปลี่ยนสถานะงาน',
       REVISION: 'ขอแก้ไขร่างชิ้นงาน', APPROVE: 'อนุมัติร่างชิ้นงาน', BRIEF: 'สรุปโจทย์งานออกแบบ',
       UPLOAD: 'อัปโหลดไฟล์', ASSIGN: 'มอบหมายผู้รับผิดชอบ', INFO_REPLY: 'ส่งข้อมูลเพิ่มเติม',
-      INFO_FILE: 'แนบไฟล์เพิ่มเติม', FEEDBACK: 'ประเมินความพึงพอใจ'
+      INFO_FILE: 'แนบไฟล์เพิ่มเติม', FEEDBACK: 'ประเมินความพึงพอใจ', REQ_EDIT: 'แก้ไขข้อมูลคำขอ'
     };
     return map[action] || action;
   }
@@ -518,9 +527,75 @@ var Track = (function () {
       CREATE: 'bi-file-earmark-plus', SUBMIT: 'bi-send-check', STATUS: 'bi-arrow-right-circle',
       REVISION: 'bi-pencil-square', APPROVE: 'bi-hand-thumbs-up', BRIEF: 'bi-cpu',
       UPLOAD: 'bi-cloud-arrow-up', ASSIGN: 'bi-person-check', BRIEF_FALLBACK: 'bi-cpu',
-      INFO_REPLY: 'bi-chat-left-text', INFO_FILE: 'bi-paperclip', FEEDBACK: 'bi-star'
+      INFO_REPLY: 'bi-chat-left-text', INFO_FILE: 'bi-paperclip', FEEDBACK: 'bi-star', REQ_EDIT: 'bi-pencil'
     };
     return map[action] || 'bi-dot';
+  }
+
+  /** ผู้ขอแก้ไขคำขอเอง โหลดค่าล่าสุดก่อนเปิดฟอร์มเสมอ */
+  function edit() {
+    App.loading(true, 'กำลังโหลดข้อมูลคำขอ...');
+    App.api('apiOwnRequestForm', [auth.jobId, auth.email, auth.token]).then(function (d) {
+      App.loading(false);
+      openEdit(d, d);
+    }).catch(function (err) {
+      App.loading(false);
+      App.toast(err.message, 'err');
+      refresh();
+    });
+  }
+
+  function openEdit(orig, values) {
+    App.prompt({
+      title: 'แก้ไขคำขอ ' + orig.jobId, html: Admin.editFormHtml(values, true), size: 'lg', okLabel: 'บันทึกการแก้ไข'
+    }).then(function (ok) {
+      if (!ok) return;
+      var now = Admin.readEditForm();
+      // ส่งเฉพาะช่องที่เปลี่ยน จะได้ไม่เขียนทับสิ่งที่เจ้าหน้าที่เพิ่งแก้ในช่องอื่น
+      var changed = {};
+      // ลำดับช่องทางเผยแพร่ในฟอร์มไม่เหมือนลำดับที่เคยเลือก ลำดับต่างกันไม่ถือว่าแก้
+      function same(k) {
+        return k === 'channels' ? now[k].slice().sort().join('|') === orig[k].slice().sort().join('|')
+          : JSON.stringify(now[k]) === JSON.stringify(orig[k]);
+      }
+      Object.keys(now).forEach(function (k) {
+        if (k in orig && !same(k)) changed[k] = now[k];
+      });
+      if (Object.keys(changed).length === 0) { App.toast('ไม่มีข้อมูลที่เปลี่ยนแปลง', 'ok'); return; }
+      App.loading(true, 'กำลังบันทึกการแก้ไข...');
+      App.api('apiEditOwnRequest', [auth.jobId, auth.email, auth.token, changed]).then(function (res) {
+        App.loading(false);
+        App.toast(res.changes.length ? 'บันทึกการแก้ไขและแจ้งเจ้าหน้าที่แล้ว' : 'ไม่มีข้อมูลที่เปลี่ยนแปลง', 'ok');
+        refresh();
+      }).catch(function (err) {
+        App.loading(false);
+        App.toast(err.message, 'err');
+        setTimeout(function () { openEdit(orig, now); }, 400);
+      });
+    });
+  }
+
+  function cancel() {
+    App.prompt({
+      title: 'ยกเลิกคำขอ ' + auth.jobId,
+      html: '<p>เมื่อยกเลิกแล้วงานจะออกจากคิวทันที และเปิดกลับมาเองไม่ได้' +
+        (current && current.canEdit ? ' หากโครงการแค่เลื่อน ใช้ปุ่ม "แก้ไขคำขอ" เปลี่ยนวันแทนได้' : '') + '</p>',
+      field: { label: 'เหตุผลที่ยกเลิก', type: 'textarea', rows: 3, required: true, maxlength: 400,
+        placeholder: 'เช่น งดจัดโครงการ หรือยื่นซ้ำ' },
+      okLabel: 'ยืนยันยกเลิกคำขอ', cancelLabel: 'ไม่ยกเลิก'
+    }).then(function (reason) {
+      if (!reason) return;
+      App.loading(true, 'กำลังยกเลิกคำขอ...');
+      App.api('apiCancelOwnRequest', [auth.jobId, auth.email, auth.token, reason]).then(function () {
+        App.loading(false);
+        App.toast('ยกเลิกคำขอแล้ว และแจ้งเจ้าหน้าที่เรียบร้อย', 'ok');
+        refresh();
+      }).catch(function (err) {
+        App.loading(false);
+        App.toast(err.message, 'err');
+        refresh();
+      });
+    });
   }
 
   function requestRevision() {
@@ -575,7 +650,7 @@ var Track = (function () {
   }
 
   return {
-    link: link, findMine: findMine, copy: copy, search: search, openFromLink: openFromLink, refresh: refresh,
+    link: link, findMine: findMine, copy: copy, edit: edit, cancel: cancel, search: search, openFromLink: openFromLink, refresh: refresh,
     pickReplyFiles: pickReplyFiles, removeReplyFile: removeReplyFile, sendReply: sendReply,
     pickRating: pickRating, editRating: editRating, sendRating: sendRating,
     requestRevision: requestRevision, approve: approve

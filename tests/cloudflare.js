@@ -679,6 +679,50 @@ test('ลืมรหัสผ่านและขอรายการคำ�
   eq(copy.ok, true, copy.error);
 });
 
+test('ผู้ขอแก้ไขและยกเลิกเองบน Cloudflare: อีเมลถึงทุกฝ่าย และสำเนาสองฝั่งตรงกัน', async () => {
+  const { cf, gas } = await paired();
+  const sub = await cf.api('apiSubmitRequest', payload());
+  const id = sub.data.jobId, t = sub.data.trackToken;
+  await cf.api('apiFinalizeRequest', id, t);
+  await cf.obj.deliver();
+  gas.state.outbox.length = 0;
+  const e = await cf.api('apiEditOwnRequest', id, '', t, { projectName: 'ชื่อที่แก้เอง',
+    deliverables: [{ mediaType: 'poster', size: 'A3', quantity: 2 }] });
+  eq(e.ok, true, e.error);
+  await assertSame(cf, 'หลังผู้ขอแก้');
+  const c = await cf.api('apiCancelOwnRequest', id, '', t, 'งดจัด');
+  eq(c.ok, true, c.error);
+  await assertSame(cf, 'หลังผู้ขอยกเลิก');
+  assert(gas.state.outbox.some((m) => /ผู้ขอแก้ไข/.test(m.subject)) && gas.state.outbox.some((m) => /ผู้ขอยกเลิก/.test(m.subject)));
+  const cal = (await cf.api('apiTrack', 'DR-0', '', '')).ok;
+  eq(cal, false);
+});
+
+test('แถบเตือนรุ่น Apps Script: เตือนเฉพาะเมื่อส่วนเชื่อมต่อเก่า หายเองเมื่ออัปเดต และจับคู่ข้ามรุ่นหน้าจอได้', async () => {
+  const { cf, gas } = await paired();
+  const tok = (await cf.api('apiLogin', 'pr@arts.tu.ac.th', 'SuperSecret123')).data.token;
+  const warn = async () => (await cf.api('apiAdminHealth', tok)).data.warnings.filter((w) => w.key === 'peer')[0];
+  const real = gas.ctx.APP.BRIDGE;
+  eq(await warn(), undefined, 'จับคู่แล้วรุ่นเดียวกัน');
+  gas.ctx.APP.VERSION = '1.3.0'; delete gas.ctx.APP.BRIDGE;
+  await cf.obj.checkPeer();
+  assert(/1\.3\.0/.test((await warn()).title));
+  net.down = true;
+  await cf.obj.checkPeer();
+  assert(await warn(), 'ติดต่อไม่ได้ให้ใช้ค่าที่รู้ล่าสุด');
+  net.down = false;
+  const pair = () => cf.post('/setup/pair', { gasUrl: GAS_URL, email: 'pr@arts.tu.ac.th', password: 'SuperSecret123' });
+  const old = await pair();
+  eq(old.ok, false); assert(/คนละรุ่น/.test(old.error), old.error);
+  gas.ctx.APP.VERSION = '1.4.9'; gas.ctx.APP.BRIDGE = real;
+  await cf.obj.checkPeer();
+  eq(await warn(), undefined, 'ต่างแค่หน้าจอไม่ต้องเตือน');
+  const ok = await pair();
+  eq(ok.ok, true, ok.error);
+  const tok2 = (await cf.api('apiLogin', 'pr@arts.tu.ac.th', 'SuperSecret123')).data.token;
+  eq((await cf.api('apiAdminHealth', tok2)).data.warnings.filter((w) => w.key === 'peer').length, 0);
+});
+
 test('จำกัดการขออีเมลต่อเครือข่าย แม้เปลี่ยนอีเมลไปเรื่อย ๆ', async () => {
   const { cf } = await paired();
   const ask = async (ip, i) => (await cf.worker.fetch(new Request(ORIGIN + '/api', { method: 'POST',
