@@ -171,6 +171,76 @@ function changePassword_(token, currentPassword, newPassword) {
   return true;
 }
 
+/* ------------------------------------------------------- ลืมรหัสผ่าน */
+
+/**
+ * จำกัดคำสั่งที่ส่งอีเมลหาคนอื่นได้โดยไม่ต้องเข้าสู่ระบบ
+ * นับทุกอีเมลเหมือนกัน ไม่ว่าจะมีในระบบหรือไม่ ผู้เรียกจึงเดาจากผลลัพธ์ไม่ได้ว่าอีเมลใดมีข้อมูล
+ */
+function checkMailMe_(kind, email) {
+  var cache = CacheService.getScriptCache();
+  var key = 'mail-me:' + kind + ':' + str_(email).toLowerCase();
+  var used = int_(cache.get(key), 0);
+  if (used >= MAIL_ME_LIMIT) {
+    throw appError_('ขอไปแล้ว ' + MAIL_ME_LIMIT + ' ครั้งในหนึ่งชั่วโมง กรุณาตรวจกล่องจดหมายและโฟลเดอร์สแปม ' +
+      'หรือรอหนึ่งชั่วโมงแล้วลองใหม่');
+  }
+  cache.put(key, String(used + 1), 3600);
+}
+
+/**
+ * ลายมือชื่อของลิงก์ตั้งรหัสผ่าน ผูกกับ salt ปัจจุบัน ตั้งรหัสใหม่แล้ว salt เปลี่ยน ลิงก์จึงใช้ได้ครั้งเดียว
+ * ขึ้นต้นด้วย reset: เพื่อไม่ให้ใช้แทน token เข้าสู่ระบบหรือ token ติดตามงานได้
+ */
+function resetSignature_(user, exp) {
+  return hmac_('reset:' + str_(user.email).toLowerCase() + ':' + str_(user.salt) + ':' + exp, getProp_(PROP.SECRET));
+}
+
+/** บัญชีที่ตรงกับลิงก์ตั้งรหัสผ่าน (ลิงก์ไม่มีอีเมล จึงเทียบลายมือชื่อทุกบัญชีที่ใช้งานอยู่) */
+function resetUser_(token) {
+  var t = str_(token);
+  var cut = t.indexOf('-');
+  var exp = cut > 0 ? parseInt(t.substring(0, cut), 36) : 0;
+  var user = null;
+  if (exp && new Date().getTime() <= exp) {
+    readAll_(SHEET.USERS).forEach(function (u) {
+      if (str_(u.active).toUpperCase() === 'TRUE' &&
+        timingSafeEqual_(resetSignature_(u, exp), t.substring(cut + 1))) user = u;
+    });
+  }
+  if (!user) {
+    throw appError_('ลิงก์ตั้งรหัสผ่านหมดอายุหรือใช้ไปแล้ว กรุณากด "ลืมรหัสผ่าน" ที่หน้าเข้าสู่ระบบเพื่อขอลิงก์ใหม่');
+  }
+  return user;
+}
+
+/** ขอลิงก์ตั้งรหัสผ่านใหม่ คำตอบเหมือนกันเสมอไม่ว่าอีเมลจะมีบัญชีหรือไม่ */
+function forgotPassword_(email) {
+  var mail = str_(email).toLowerCase();
+  if (!isValidEmail_(mail)) throw appError_('รูปแบบอีเมลไม่ถูกต้อง');
+  checkMailMe_('reset', mail);
+  var user = findBy_(SHEET.USERS, 'email', mail);
+  var base = safeWebAppUrl_();
+  if (user && base && str_(user.active).toUpperCase() === 'TRUE') {
+    var exp = new Date().getTime() + RESET_TTL_MS;
+    sendPasswordResetEmail_(user, base + '?page=reset&t=' +
+      encodeURIComponent(exp.toString(36) + '-' + resetSignature_(user, exp)));
+  }
+  return { sent: true };
+}
+
+/** ตั้งรหัสผ่านใหม่จากลิงก์ในอีเมล ทุกเครื่องที่เข้าสู่ระบบค้างไว้จะหลุดออก */
+function resetPassword_(token, newPassword) {
+  var password = str_(newPassword);
+  var user = resetUser_(token);
+  if (password.length < 8) throw appError_('รหัสผ่านใหม่ต้องมีอย่างน้อย 8 ตัวอักษร');
+  var salt = Utilities.getUuid();
+  update_(SHEET.USERS, user._row, { salt: salt, passwordHash: hashPassword_(password, salt) });
+  clearLoginAttempts_(user.email);
+  sendPasswordChangedEmail_(user);
+  return { email: str_(user.email) };
+}
+
 /** รายชื่อเจ้าหน้าที่ (ผู้ดูแลระบบเท่านั้น) */
 function listUsers_(token) {
   requireAdmin_(token);

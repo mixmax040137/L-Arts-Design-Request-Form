@@ -2,6 +2,8 @@
  * 11_Requester.gs — สิ่งที่ผู้ขอรับบริการทำเองได้ผ่านหน้าติดตาม
  *  - ตอบ "รอข้อมูลเพิ่มเติม" พร้อมแนบไฟล์ แล้วงานกลับเข้าคิวอัตโนมัติ
  *  - ประเมินความพึงพอใจหลังส่งมอบ
+ *  - แก้ไขรายละเอียดหรือยกเลิกคำขอเอง ก่อนเจ้าหน้าที่เริ่มออกแบบ
+ *  - ขอรายการคำขอทั้งหมดของตนทางอีเมล และคัดลอกรายละเอียดงานเดิมไปยื่นคำขอใหม่
  * ยืนยันตัวตนด้วย token จากลิงก์ในอีเมล หรืออีเมลที่ใช้ยื่นคำขอ เหมือนหน้าติดตาม
  */
 
@@ -254,4 +256,178 @@ function submitFeedback_(jobId, email, token, rating, comment, items) {
     }
   }
   return { jobId: id, rating: result.rating, items: result.items, updated: result.updated };
+}
+
+/* ------------------------------------ จำเลขที่คำขอไม่ได้ และยื่นจากงานเดิม */
+
+var MY_REQUESTS_MAX = 20;
+
+/** ส่งรายการคำขอไปที่อีเมลผู้ยื่น คำตอบบนหน้าเว็บเหมือนกันเสมอ คนอื่นจึงไม่รู้ว่าอีเมลใดเคยยื่น */
+function mailMyRequests_(email) {
+  var mail = str_(email).toLowerCase();
+  if (!isValidEmail_(mail)) throw appError_('รูปแบบอีเมลไม่ถูกต้อง');
+  checkMailMe_('find', mail);
+  var rows = readAll_(SHEET.REQUESTS).concat(readArchive_(SHEET.REQUESTS)).filter(function (r) {
+    return str_(r.requesterEmail).toLowerCase() === mail && str_(r.submittedAt);
+  });
+  if (rows.length > 0) {
+    rows.sort(function (a, b) { return str_(a.createdAt) < str_(b.createdAt) ? 1 : -1; });
+    sendMyRequestsEmail_(mail, rows.slice(0, MY_REQUESTS_MAX), rows.length);
+  }
+  return { sent: true };
+}
+
+/**
+ * รายละเอียดงานเดิมสำหรับเติมในแบบฟอร์มใหม่ (รวมงานที่เก็บถาวรแล้ว)
+ * ไม่คืนข้อมูลติดต่อ วันที่ และผู้ออกแบบ เพราะต้องระบุใหม่ทุกครั้ง
+ */
+function copyRequest_(jobId, email, token) {
+  var id = str_(jobId).toUpperCase();
+  var full = getRequestFull_(id) || archivedRequestFull_(id);
+  var ok = full && ((token && verifyTrackToken_(id, token)) ||
+    (email && str_(email).toLowerCase() === str_(full.request.requesterEmail).toLowerCase()));
+  if (!ok) throw appError_('ไม่พบคำขอที่ตรงกับข้อมูลที่กรอก กรุณาเปิดจากลิงก์ในอีเมล หรือค้นหาด้วยอีเมลที่ใช้ยื่นคำขอ');
+  var r = full.request;
+  return {
+    jobId: str_(r.jobId),
+    projectName: str_(r.projectName),
+    objective: str_(r.objective),
+    targetAudience: str_(r.targetAudience),
+    keyMessage: str_(r.keyMessage),
+    mandatoryText: str_(r.mandatoryText),
+    referenceUrl: str_(r.referenceUrl),
+    notes: str_(r.notes),
+    channels: splitList_(r.channels),
+    deliverables: full.deliverables.map(function (d) {
+      return {
+        mediaType: str_(d.mediaType),
+        mediaOther: str_(d.mediaType) === 'other' ? str_(d.mediaLabel) : '',
+        size: str_(d.size), quantity: int_(d.quantity, 1), note: str_(d.note)
+      };
+    })
+  };
+}
+
+/* ------------------------------ ผู้ขอแก้ไขหรือยกเลิกคำขอเองก่อนเริ่มออกแบบ */
+
+/** ช่องที่ผู้ขอแก้เองได้ ข้อมูลติดต่อแก้เองไม่ได้ เพราะอีเมลใช้ยืนยันตัวตน และหน้าติดตามไม่แสดงเบอร์โทรกับไอดีไลน์ */
+var REQUESTER_EDIT_FIELDS = ['projectName', 'eventDate', 'dueDate', 'rushReason', 'objective', 'targetAudience',
+  'keyMessage', 'mandatoryText', 'referenceUrl', 'channels', 'notes', 'deliverables'];
+/** จำกัดจำนวนครั้งต่อคำขอ เพราะทุกครั้งส่งอีเมลแจ้งเจ้าหน้าที่ */
+var REQUESTER_EDIT_MAX = 10;
+
+/** งานยังไม่เริ่มออกแบบ (startedAt ไม่ถูกล้างแม้เจ้าหน้าที่ย้อนสถานะกลับ) */
+function notStarted_(req) {
+  return !!str_(req.submittedAt) && !str_(req.startedAt);
+}
+
+/** ระหว่างรอข้อมูลเพิ่มเติมให้ตอบในกล่องคำถาม ไม่แก้ฟอร์ม งานจะได้กลับเข้าคิว */
+function requesterCanEdit_(req) {
+  return notStarted_(req) && str_(req.status) === STATUS.NEW.key;
+}
+
+function requesterCanCancel_(req) {
+  return notStarted_(req) && [STATUS.NEW.key, STATUS.INFO_NEEDED.key].indexOf(str_(req.status)) >= 0;
+}
+
+/** ข้อมูลปัจจุบันสำหรับเปิดฟอร์มแก้ไขของผู้ขอ (ไม่มีข้อมูลติดต่อ) */
+function ownRequestForm_(jobId, email, token) {
+  var req = requireRequester_(jobId, email, token);
+  if (!requesterCanEdit_(req)) throw appError_(lockedMessage_(req, 'แก้ไข'));
+  var all = requestToPayload_(req, getRequestFull_(req.jobId).deliverables);
+  var out = { jobId: str_(req.jobId) };
+  REQUESTER_EDIT_FIELDS.forEach(function (k) { out[k] = all[k]; });
+  return out;
+}
+
+function lockedMessage_(req, verb) {
+  return 'คำขอนี้อยู่ในสถานะ "' + statusInfo_(req.status).label + '" จึง' + verb + 'เองไม่ได้แล้ว ' +
+    'กรุณาติดต่อฝ่ายสื่อสารองค์กรที่ ' + getSetting_('contactEmail', DEFAULT_SETTINGS.contactEmail);
+}
+
+/** ผู้ขอแก้ไขรายละเอียดงาน แจ้งเจ้าหน้าที่ ผู้ออกแบบ และตัวผู้ขอทางอีเมล */
+function editOwnRequest_(jobId, email, token, payload) {
+  var id = str_(requireRequester_(jobId, email, token).jobId);
+  var src = (payload && typeof payload === 'object') ? payload : {};
+  var clean = {};
+  REQUESTER_EDIT_FIELDS.forEach(function (k) {
+    if (Object.prototype.hasOwnProperty.call(src, k)) clean[k] = src[k];
+  });
+  var actor = str_(getRequest_(id).requesterName);
+  var res = editRequest_(id, clean, actor, {
+    notify: true,
+    byRequester: true,
+    guard: function (req, data, current) {
+      if (!requesterCanEdit_(req)) throw appError_(lockedMessage_(req, 'แก้ไข'));
+      var used = getTimeline_(id).filter(function (t) { return str_(t.action) === 'REQ_EDIT'; }).length;
+      if (used >= REQUESTER_EDIT_MAX) {
+        throw appError_('แก้ไขคำขอนี้เองครบ ' + REQUESTER_EDIT_MAX + ' ครั้งแล้ว หากต้องแก้เพิ่ม กรุณาติดต่อฝ่ายสื่อสารองค์กร');
+      }
+      // ตรวจกำหนดใช้งานเฉพาะเมื่อเปลี่ยน คำขอที่ยื่นไว้นานแล้วต้องแก้ช่องอื่นได้โดยไม่ติดกติกางานด่วน
+      if (data.dueDate === current.dueDate) return;
+      var days = daysBetween_(new Date(), data.dueDate);
+      if (days < 0) throw appError_('วันที่ต้องการใช้งานต้องไม่เป็นวันที่ผ่านมาแล้ว');
+      var minLead = getSettingInt_('minLeadDays', 7);
+      if (days < minLead && !data.rushReason) {
+        throw appError_('กำหนดใช้งานเหลือน้อยกว่า ' + minLead + ' วัน กรุณาระบุเหตุผลความจำเป็นเร่งด่วน');
+      }
+    }
+  });
+  if (res.changes.length > 0) {
+    notifyRequesterChange_(id, 'edit', res.changes.map(function (c) { return c.text; }));
+  }
+  return { jobId: id, changes: res.changes.map(function (c) { return c.text; }) };
+}
+
+/** ผู้ขอยกเลิกคำขอ ผู้ขอได้อีเมลยืนยันด้วย จึงรู้ทันทีถ้ามีคนอื่นยกเลิกแทน */
+function cancelOwnRequest_(jobId, email, token, reason) {
+  var req = requireRequester_(jobId, email, token);
+  var text = truncate_(reason, 400);
+  if (text.length < 3) throw appError_('กรุณาระบุเหตุผลในการยกเลิก เช่น เลื่อนโครงการ หรือยื่นซ้ำ');
+  changeStatus_(req.jobId, STATUS.CANCELLED.key, str_(req.requesterName), {
+    cancelReason: 'ผู้ขอยกเลิกเอง: ' + text,
+    guard: function (r) {
+      if (!requesterCanCancel_(r)) throw appError_(lockedMessage_(r, 'ยกเลิก'));
+    }
+  });
+  notifyRequesterChange_(str_(req.jobId), 'cancel', [text]);
+  return { jobId: str_(req.jobId) };
+}
+
+function notifyRequesterChange_(id, kind, lines) {
+  try {
+    sendRequesterChangeToStaffEmail_(getRequest_(id), kind, lines);
+  } catch (err) {
+    logTimeline_(id, 'system', 'EMAIL_ERROR', '', '', 'แจ้งเจ้าหน้าที่ไม่สำเร็จ: ' + err.message);
+  }
+}
+
+/* --------------------------------------------------- เพิ่มลง Google Calendar */
+
+/**
+ * ลิงก์เปิดหน้าสร้างนัดใน Google Calendar ของผู้กด (ระบบไม่เชื่อมต่อปฏิทินของใคร)
+ * ปฏิทินมักแชร์กับคนอื่น จึงไม่ใส่ข้อมูลติดต่อหรือลิงก์ที่มี token
+ */
+function calendarLinks_(req, sla) {
+  var st = str_(req.status);
+  if (!str_(req.submittedAt) || st === STATUS.DELIVERED.key || st === STATUS.CANCELLED.key) return [];
+  var id = str_(req.jobId);
+  var base = safeWebAppUrl_();
+  var out = [];
+  function add(key, label, title, date) {
+    var d = startOfDay_(parseDate_(date));
+    if (!d || daysBetween_(new Date(), d) < 0) return;
+    var end = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
+    var f = function (x) { return Utilities.formatDate(x, APP.TIMEZONE, 'yyyyMMdd'); };
+    out.push({
+      key: key, label: label, date: Utilities.formatDate(d, APP.TIMEZONE, 'yyyy-MM-dd'),
+      url: 'https://calendar.google.com/calendar/render?action=TEMPLATE' +
+        '&text=' + encodeURIComponent(title + ': ' + truncate_(req.projectName, 100)) +
+        '&dates=' + f(d) + '/' + f(end) +
+        '&details=' + encodeURIComponent('เลขที่คำขอ ' + id + (base ? '\nติดตามงาน ' + base + '?page=track&job=' + id : ''))
+    });
+  }
+  if (sla) add('draft', 'กำหนดส่งร่างแรก', 'ส่งร่างแรก', sla.dueDate);
+  add('due', 'กำหนดใช้งาน', 'ใช้งานชิ้นงาน', req.dueDate);
+  return out;
 }

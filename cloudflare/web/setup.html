@@ -100,6 +100,8 @@ function loadStatus() {
       : '<span class="bad">' + esc(s.lastError) + '</span>');
     if (s.mailErrors) add('อีเมลส่งไม่สำเร็จ', '<span class="bad">' + s.mailErrors + ' ฉบับ (ดูรายละเอียดด้วยการตรวจเทียบ)</span>');
     add('รุ่นของระบบ', esc(s.version));
+    if (s.peerInfo) add('รุ่นของ Apps Script', esc(s.peerInfo.version) + (s.peerInfo.outdated
+      ? ' <span class="bad">(ต้องวาง Code.gs รุ่นล่าสุดแล้ว Deploy เป็น New version)</span>' : ' <span class="ok">(ไม่ต้องอัปเดต)</span>'));
     $('status').innerHTML = rows.join('');
     $('open').style.display = s.paired && !s.detached ? '' : 'none';
     $('tools').style.display = s.paired ? '' : 'none';

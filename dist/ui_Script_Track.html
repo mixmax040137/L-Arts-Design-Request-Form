@@ -26,6 +26,7 @@ var Track = (function () {
       auth = { jobId: jobId, email: email, token: token };
       current = data;
       render(data);
+      App.syncUrl();
     }).catch(function (err) {
       App.loading(false);
       current = null;
@@ -33,6 +34,42 @@ var Track = (function () {
         '<div class="card-soft empty-state">' +
         '<i class="bi bi-search"></i>' +
         '<p class="mt-3 mb-0">' + App.esc(err.message) + '</p></div>';
+    });
+  }
+
+  /** ส่วนท้ายที่อยู่ของหน้าติดตาม เปิดจากลิงก์ในอีเมลแล้วรีเฟรชได้งานเดิม (ค้นด้วยอีเมลไม่ใส่ในที่อยู่) */
+  function link() {
+    return auth.token ? '&job=' + encodeURIComponent(auth.jobId) + '&t=' + encodeURIComponent(auth.token) : '';
+  }
+
+  /** จำเลขที่คำขอไม่ได้: ส่งรายการไปที่อีเมล ไม่แสดงบนหน้าเว็บ เพราะใครก็พิมพ์อีเมลคนอื่นได้ */
+  function findMine() {
+    App.prompt({
+      title: 'ส่งรายการคำขอไปที่อีเมล', okLabel: 'ส่งรายการ',
+      field: { label: 'อีเมลที่ใช้ยื่นคำขอ', type: 'email', required: true, maxlength: 254,
+        value: document.getElementById('t-email').value.trim(), placeholder: 'user@arts.tu.ac.th',
+        hint: 'ระบบจะส่งเลขที่คำขอทั้งหมดพร้อมลิงก์ติดตามไปที่อีเมลนี้' }
+    }).then(function (email) {
+      if (!email) return;
+      App.loading(true, 'กำลังส่งรายการ...');
+      App.api('apiFindRequests', [email]).then(function () {
+        App.loading(false);
+        App.toast('ถ้าอีเมลนี้เคยยื่นคำขอ จะได้รับรายการภายในไม่กี่นาที หากไม่พบให้ดูในโฟลเดอร์สแปม', 'ok');
+      }).catch(function (err) {
+        App.loading(false);
+        App.toast(err.message, 'err');
+      });
+    });
+  }
+
+  function copy() {
+    App.loading(true, 'กำลังคัดลอกรายละเอียด...');
+    App.api('apiCopyRequest', [auth.jobId, auth.email, auth.token]).then(function (d) {
+      App.loading(false);
+      Form.copyFrom(d);
+    }).catch(function (err) {
+      App.loading(false);
+      App.toast(err.message, 'err');
     });
   }
 
@@ -81,7 +118,7 @@ var Track = (function () {
     var deliverables = view.deliverables.map(function (d) {
       return '<li>' + App.esc(d.mediaLabel) + ' &middot; ขนาด ' + App.esc(d.size) +
         (d.quantity > 1 ? ' &middot; จำนวน ' + d.quantity + ' ชิ้น' : '') +
-        (d.note ? '<div style="font-size:.8rem;color:var(--text-light)">' + App.esc(d.note) + '</div>' : '') +
+        (d.note ? '<div style="font-size:.84rem;color:var(--text-light)">' + App.esc(d.note) + '</div>' : '') +
         '</li>';
     }).join('');
 
@@ -91,7 +128,7 @@ var Track = (function () {
         '<div class="card-soft p-3 p-md-4 mb-3" style="border-color:#a7f3d0;background:#f0fdf4">' +
           '<div class="fw-semibold mb-1"><i class="bi bi-check-circle-fill me-2" style="color:var(--success)"></i>' +
           'ท่านอนุมัติร่างชิ้นงานแล้ว</div>' +
-          '<div style="font-size:.85rem;color:var(--text-light)">' +
+          '<div style="font-size:.88rem;color:var(--text-light)">' +
             (view.approvedAt ? 'เมื่อ ' + App.thaiDate(view.approvedAt, true) + ' ' : '') +
             'เจ้าหน้าที่กำลังจัดทำไฟล์ฉบับสมบูรณ์ ระบบจะแจ้งทางอีเมลเมื่อส่งมอบ ' +
             'หากต้องการแก้ไขเพิ่มเติม กรุณาติดต่อฝ่ายสื่อสารองค์กรโดยตรง</div>' +
@@ -107,7 +144,7 @@ var Track = (function () {
           (view.draftUrl ?
             '<a href="' + App.esc(view.draftUrl) + '" target="_blank" class="btn btn-ghost btn-sm mb-3">' +
             '<i class="bi bi-box-arrow-up-right me-1"></i>เปิดดูร่างชิ้นงาน</a>' : '') +
-          '<div style="font-size:.85rem;color:var(--text-light)" class="mb-3">' +
+          '<div style="font-size:.88rem;color:var(--text-light)" class="mb-3">' +
             'ใช้สิทธิ์แก้ไขไปแล้ว ' + view.revisionCount + ' จาก ' + view.revisionLimit + ' รอบ ' +
             'กรุณารวบรวมจุดที่ต้องการแก้ไขให้ครบในคราวเดียว' +
           '</div>' +
@@ -149,7 +186,7 @@ var Track = (function () {
             return '<div class="mb-3 pb-3" style="border-bottom:1px dashed var(--border)">' +
               '<div class="d-flex justify-content-between align-items-center mb-1">' +
               '<span class="badge-soft">รอบที่ ' + r.round + '</span>' +
-              '<span style="font-size:.76rem;color:var(--text-light)">' +
+              '<span style="font-size:.82rem;color:var(--text-light)">' +
               App.thaiDate(r.createdAt, true) + '</span></div>' +
               '<div style="font-size:.87rem">' + App.nl2br(r.comment) + '</div></div>';
           }).join('') +
@@ -172,28 +209,28 @@ var Track = (function () {
       '<div class="card-soft p-3 p-md-4 mb-3">' +
         '<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-1">' +
           '<div>' +
-            '<div style="font-size:.78rem;color:var(--text-light)">เลขที่คำขอ</div>' +
+            '<div style="font-size:.84rem;color:var(--text-light)">เลขที่คำขอ</div>' +
             '<div style="font-size:1.35rem;font-weight:700;color:var(--primary);letter-spacing:.5px">' +
               App.esc(view.jobId) + '</div>' +
           '</div>' +
           '<div class="text-end">' +
             '<span class="badge-status" style="background:' + view.statusColor + '">' +
               App.esc(view.statusLabel) + '</span>' +
-            '<div style="font-size:.76rem;color:var(--text-light);margin-top:.3rem">' +
+            '<div style="font-size:.82rem;color:var(--text-light);margin-top:.3rem">' +
               'อัปเดตล่าสุด ' + App.thaiDate(view.timeline.length ?
                 view.timeline[view.timeline.length - 1].at : view.createdAt, true) + '</div>' +
           '</div>' +
         '</div>' +
         '<div style="font-size:1.02rem;font-weight:500;margin-bottom:.2rem">' +
           App.esc(view.projectName) + '</div>' +
-        '<div style="font-size:.85rem;color:var(--text-light)">' +
+        '<div style="font-size:.88rem;color:var(--text-light)">' +
           App.esc(view.requesterName) + ' &middot; ' + App.esc(view.department) + '</div>' +
         (view.designer
-          ? '<div class="d-flex align-items-center gap-2 mt-1" style="font-size:.85rem">' +
+          ? '<div class="d-flex align-items-center gap-2 mt-1" style="font-size:.88rem">' +
             '<i class="cdot" style="--c:' + App.esc(view.designer.color) + '"></i>ผู้ออกแบบ ' +
             '<strong style="font-weight:500">' + App.esc(view.designer.name) + '</strong></div>'
           : (view.status !== 'DELIVERED' && view.status !== 'CANCELLED'
-            ? '<div class="d-flex align-items-center gap-2 mt-1" style="font-size:.85rem;color:var(--text-light)">' +
+            ? '<div class="d-flex align-items-center gap-2 mt-1" style="font-size:.88rem;color:var(--text-light)">' +
               '<i class="cdot" style="--c:#94a3b8"></i>รอจัดสรรผู้ออกแบบ</div>' : '')) +
         stepperHtml(view) +
         '<div class="row g-3 mt-1 pt-3" style="border-top:1px solid var(--border)">' +
@@ -202,7 +239,7 @@ var Track = (function () {
           '<div class="col-6 col-md-3"><div class="detail-label">กำหนดใช้งาน</div>' +
             '<div style="font-size:.88rem;' + dueClass + '">' + App.thaiDate(view.dueDate) +
             (daysLeft !== null && view.statusStep < 5 && view.statusStep > 0 ?
-              '<br><span style="font-size:.76rem">' +
+              '<br><span style="font-size:.82rem">' +
               (daysLeft < 0 ? 'เกินกำหนด ' + Math.abs(daysLeft) + ' วัน' : 'เหลืออีก ' + daysLeft + ' วัน') +
               '</span>' : '') + '</div></div>' +
           '<div class="col-6 col-md-3"><div class="detail-label">ความเร่งด่วน</div>' +
@@ -214,6 +251,17 @@ var Track = (function () {
           '<div class="detail-label mb-1">รายการชิ้นงานที่ขอ</div>' +
           '<ul style="font-size:.88rem;padding-left:1.1rem;margin-bottom:0;line-height:1.9">' +
             deliverables + '</ul>' +
+          App.calendarHtml(view.calendar) +
+          '<div class="d-flex flex-wrap gap-2 mt-3">' +
+            (view.canEdit ? '<button type="button" class="btn btn-ghost btn-sm" onclick="Track.edit()">' +
+              '<i class="bi bi-pencil me-1"></i>แก้ไขคำขอ</button>' : '') +
+            '<button type="button" class="btn btn-ghost btn-sm" onclick="Track.copy()">' +
+              '<i class="bi bi-copy me-1"></i>ยื่นคำขอใหม่จากงานนี้</button>' +
+            (view.canCancel ? '<button type="button" class="btn btn-ghost btn-sm" style="color:var(--danger)" onclick="Track.cancel()">' +
+              '<i class="bi bi-x-circle me-1"></i>ยกเลิกคำขอ</button>' : '') +
+          '</div>' +
+          (view.canCancel ? '<div class="form-text">' + (view.canEdit ? 'แก้ไขและยกเลิก' : 'ยกเลิก') +
+            'เองได้จนกว่าเจ้าหน้าที่จะเริ่มออกแบบ</div>' : '') +
         '</div>' +
       '</div>' +
       actionBox + infoBox(view) + filesBox + feedbackBox(view) + revisionsBox + timelineBox;
@@ -285,7 +333,7 @@ var Track = (function () {
       return '<div class="file-row"><i class="bi bi-file-earmark" style="color:var(--primary)"></i>' +
         '<div class="flex-grow-1 text-truncate">' + App.esc(f.name) + '</div>' +
         '<span class="row-sub">' + App.bytes(f.size) + '</span>' +
-        '<button type="button" class="btn btn-sm btn-link text-danger p-0" onclick="Track.removeReplyFile(' + i + ')">' +
+        '<button type="button" class="btn btn-sm btn-link text-danger p-0" aria-label="นำไฟล์ออก" onclick="Track.removeReplyFile(' + i + ')">' +
         '<i class="bi bi-x-lg"></i></button></div>';
     }).join('');
   }
@@ -384,7 +432,7 @@ var Track = (function () {
     rateItems = itemsOf(view);
     if (fb && !view.editingFeedback) {
       var rows = (fb.items || []).map(function (it) {
-        return '<div class="d-flex justify-content-between align-items-center gap-2" style="font-size:.85rem">' +
+        return '<div class="d-flex justify-content-between align-items-center gap-2" style="font-size:.88rem">' +
           '<span>' + App.esc(it.label) + '</span>' + starsHtml(it.score, false) + '</div>';
       }).join('');
       return '<div class="card-soft p-3 p-md-4 mb-3">' +
@@ -394,8 +442,8 @@ var Track = (function () {
         '<div class="d-flex justify-content-between align-items-center gap-2 mb-1">' +
           '<span class="fw-semibold" style="font-size:.88rem">ความพึงพอใจโดยรวม</span>' +
           '<span class="d-flex align-items-center gap-2">' + starsHtml(fb.rating, false) +
-          '<span style="font-size:.85rem">' + App.esc(fb.ratingLabel) + '</span></span></div>' +
-        (fb.comment ? '<div style="font-size:.85rem;color:var(--text-light)">' + App.nl2br(fb.comment) + '</div>' : '') +
+          '<span style="font-size:.88rem">' + App.esc(fb.ratingLabel) + '</span></span></div>' +
+        (fb.comment ? '<div style="font-size:.88rem;color:var(--text-light)">' + App.nl2br(fb.comment) + '</div>' : '') +
         (view.canRate ? '<button type="button" class="btn btn-link btn-sm p-0 mt-2" onclick="Track.editRating()">' +
           'แก้ไขผลประเมิน</button>' : '') +
       '</div>';
@@ -408,7 +456,7 @@ var Track = (function () {
     return '<div class="card-soft p-3 p-md-4 mb-3" style="border-color:#fde68a;background:#fffdf5" id="rate-box">' +
       '<div class="fw-semibold mb-1"><i class="bi bi-star me-2" style="color:#f59e0b"></i>' +
         'ประเมินความพึงพอใจต่องานบริการ</div>' +
-      '<div style="font-size:.85rem;color:var(--text-light)" class="mb-2">' + rateItems.length + ' ข้อ ใช้เวลาไม่ถึง 1 นาที ' +
+      '<div style="font-size:.88rem;color:var(--text-light)" class="mb-2">' + rateItems.length + ' ข้อ ใช้เวลาไม่ถึง 1 นาที ' +
         'กดดาวให้ครบทุกข้อ (1 = ควรปรับปรุง, 5 = ดีเยี่ยม) ความเห็นของท่านช่วยให้เราพัฒนางานบริการได้ตรงความต้องการ</div>' +
       '<div class="rate-list mb-2">' + rateItems.map(rateRow).join('') + '</div>' +
       '<textarea class="form-control mb-2" id="rate-comment" rows="2" maxlength="1000" ' +
@@ -461,7 +509,7 @@ var Track = (function () {
       CREATE: 'ยื่นคำขอเข้าสู่ระบบ', SUBMIT: 'ยืนยันการยื่นคำขอ', STATUS: 'เปลี่ยนสถานะงาน',
       REVISION: 'ขอแก้ไขร่างชิ้นงาน', APPROVE: 'อนุมัติร่างชิ้นงาน', BRIEF: 'สรุปโจทย์งานออกแบบ',
       UPLOAD: 'อัปโหลดไฟล์', ASSIGN: 'มอบหมายผู้รับผิดชอบ', INFO_REPLY: 'ส่งข้อมูลเพิ่มเติม',
-      INFO_FILE: 'แนบไฟล์เพิ่มเติม', FEEDBACK: 'ประเมินความพึงพอใจ'
+      INFO_FILE: 'แนบไฟล์เพิ่มเติม', FEEDBACK: 'ประเมินความพึงพอใจ', REQ_EDIT: 'แก้ไขข้อมูลคำขอ'
     };
     return map[action] || action;
   }
@@ -479,15 +527,81 @@ var Track = (function () {
       CREATE: 'bi-file-earmark-plus', SUBMIT: 'bi-send-check', STATUS: 'bi-arrow-right-circle',
       REVISION: 'bi-pencil-square', APPROVE: 'bi-hand-thumbs-up', BRIEF: 'bi-cpu',
       UPLOAD: 'bi-cloud-arrow-up', ASSIGN: 'bi-person-check', BRIEF_FALLBACK: 'bi-cpu',
-      INFO_REPLY: 'bi-chat-left-text', INFO_FILE: 'bi-paperclip', FEEDBACK: 'bi-star'
+      INFO_REPLY: 'bi-chat-left-text', INFO_FILE: 'bi-paperclip', FEEDBACK: 'bi-star', REQ_EDIT: 'bi-pencil'
     };
     return map[action] || 'bi-dot';
+  }
+
+  /** ผู้ขอแก้ไขคำขอเอง โหลดค่าล่าสุดก่อนเปิดฟอร์มเสมอ */
+  function edit() {
+    App.loading(true, 'กำลังโหลดข้อมูลคำขอ...');
+    App.api('apiOwnRequestForm', [auth.jobId, auth.email, auth.token]).then(function (d) {
+      App.loading(false);
+      openEdit(d, d);
+    }).catch(function (err) {
+      App.loading(false);
+      App.toast(err.message, 'err');
+      refresh();
+    });
+  }
+
+  function openEdit(orig, values) {
+    App.prompt({
+      title: 'แก้ไขคำขอ ' + orig.jobId, html: Admin.editFormHtml(values, true), size: 'lg', okLabel: 'บันทึกการแก้ไข'
+    }).then(function (ok) {
+      if (!ok) return;
+      var now = Admin.readEditForm();
+      // ส่งเฉพาะช่องที่เปลี่ยน จะได้ไม่เขียนทับสิ่งที่เจ้าหน้าที่เพิ่งแก้ในช่องอื่น
+      var changed = {};
+      // ลำดับช่องทางเผยแพร่ในฟอร์มไม่เหมือนลำดับที่เคยเลือก ลำดับต่างกันไม่ถือว่าแก้
+      function same(k) {
+        return k === 'channels' ? now[k].slice().sort().join('|') === orig[k].slice().sort().join('|')
+          : JSON.stringify(now[k]) === JSON.stringify(orig[k]);
+      }
+      Object.keys(now).forEach(function (k) {
+        if (k in orig && !same(k)) changed[k] = now[k];
+      });
+      if (Object.keys(changed).length === 0) { App.toast('ไม่มีข้อมูลที่เปลี่ยนแปลง', 'ok'); return; }
+      App.loading(true, 'กำลังบันทึกการแก้ไข...');
+      App.api('apiEditOwnRequest', [auth.jobId, auth.email, auth.token, changed]).then(function (res) {
+        App.loading(false);
+        App.toast(res.changes.length ? 'บันทึกการแก้ไขและแจ้งเจ้าหน้าที่แล้ว' : 'ไม่มีข้อมูลที่เปลี่ยนแปลง', 'ok');
+        refresh();
+      }).catch(function (err) {
+        App.loading(false);
+        App.toast(err.message, 'err');
+        setTimeout(function () { openEdit(orig, now); }, 400);
+      });
+    });
+  }
+
+  function cancel() {
+    App.prompt({
+      title: 'ยกเลิกคำขอ ' + auth.jobId,
+      html: '<p>เมื่อยกเลิกแล้วงานจะออกจากคิวทันที และเปิดกลับมาเองไม่ได้' +
+        (current && current.canEdit ? ' หากโครงการแค่เลื่อน ใช้ปุ่ม "แก้ไขคำขอ" เปลี่ยนวันแทนได้' : '') + '</p>',
+      field: { label: 'เหตุผลที่ยกเลิก', type: 'textarea', rows: 3, required: true, maxlength: 400,
+        placeholder: 'เช่น งดจัดโครงการ หรือยื่นซ้ำ' },
+      okLabel: 'ยืนยันยกเลิกคำขอ', cancelLabel: 'ไม่ยกเลิก'
+    }).then(function (reason) {
+      if (!reason) return;
+      App.loading(true, 'กำลังยกเลิกคำขอ...');
+      App.api('apiCancelOwnRequest', [auth.jobId, auth.email, auth.token, reason]).then(function () {
+        App.loading(false);
+        App.toast('ยกเลิกคำขอแล้ว และแจ้งเจ้าหน้าที่เรียบร้อย', 'ok');
+        refresh();
+      }).catch(function (err) {
+        App.loading(false);
+        App.toast(err.message, 'err');
+        refresh();
+      });
+    });
   }
 
   function requestRevision() {
     App.prompt({
       title: 'แจ้งจุดที่ต้องการแก้ไข',
-      html: '<div class="rules-box mb-3" style="font-size:.83rem">' +
+      html: '<div class="rules-box mb-3" style="font-size:.88rem">' +
         'กรุณาระบุจุดที่ต้องการแก้ไขให้ครบถ้วนในคราวเดียว เช่น ข้อความที่ต้องแก้ ตำแหน่งภาพ สีที่ต้องการ ' +
         'เพื่อให้การแก้ไขเสร็จภายในรอบเดียว</div>',
       field: {
@@ -516,7 +630,7 @@ var Track = (function () {
       title: 'อนุมัติร่างชิ้นงาน',
       html: '<p style="font-size:.9rem">ยืนยันว่าร่างชิ้นงานถูกต้องครบถ้วนแล้ว ' +
         'เจ้าหน้าที่จะจัดทำไฟล์ฉบับสมบูรณ์และส่งมอบให้ต่อไป</p>' +
-        '<div class="rules-box" style="font-size:.83rem">เมื่ออนุมัติแล้ว ' +
+        '<div class="rules-box" style="font-size:.88rem">เมื่ออนุมัติแล้ว ' +
         'การขอแก้ไขเพิ่มเติมจะต้องติดต่อฝ่ายสื่อสารองค์กรโดยตรง</div>',
       okLabel: 'ยืนยันการอนุมัติ'
     }).then(function (ok) {
@@ -536,7 +650,7 @@ var Track = (function () {
   }
 
   return {
-    search: search, openFromLink: openFromLink, refresh: refresh,
+    link: link, findMine: findMine, copy: copy, edit: edit, cancel: cancel, search: search, openFromLink: openFromLink, refresh: refresh,
     pickReplyFiles: pickReplyFiles, removeReplyFile: removeReplyFile, sendReply: sendReply,
     pickRating: pickRating, editRating: editRating, sendRating: sendRating,
     requestRevision: requestRevision, approve: approve

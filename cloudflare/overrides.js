@@ -54,6 +54,7 @@ function runWeeklyBackup_() {}
 
 var CF_EXPORTS = {
   version: APP.VERSION,
+  bridge: APP.BRIDGE,
 
   /** เริ่มคำสั่งใหม่: ล้างแคชระดับคำสั่ง (บน Apps Script หายเองทุกครั้งที่รัน แต่ที่นี่ตัวรันอยู่ต่อ) */
   begin: function () {

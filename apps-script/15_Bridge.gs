@@ -82,7 +82,7 @@ function bridgeHandle_(b) {
   if (op === 'batch') return bridgeBatch_(Array.isArray(b.ops) ? b.ops : []);
   if (op === 'io') return bridgeIo_(str_(b.kind), b.args || {});
   if (op === 'stage') return bridgeStage_(b);
-  if (op === 'status') return { ok: true, mode: getProp_(BRIDGE.MODE), version: APP.VERSION };
+  if (op === 'status') return { ok: true, mode: getProp_(BRIDGE.MODE), version: APP.VERSION, bridge: APP.BRIDGE };
   return { ok: false, error: 'ไม่รู้จักคำสั่ง ' + op };
 }
 
@@ -177,6 +177,7 @@ function bridgeExport_() {
   return {
     ok: true,
     version: APP.VERSION,
+    bridge: APP.BRIDGE,
     mainId: book.getId(),
     sheetUrl: book.getUrl(),
     main: main,

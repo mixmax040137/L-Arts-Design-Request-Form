@@ -459,6 +459,8 @@ function editRequest_(jobId, payload, actor, options) {
       if (Object.prototype.hasOwnProperty.call(current, key) || key === 'departmentOther') merged[key] = p[key];
     }
     var data = validateRequestPayload_(merged, { staffEdit: true });
+    // กติกาเพิ่มเติมของผู้เรียก (ผู้ขอแก้เอง) ต้องตรวจใน lock เพราะเจ้าหน้าที่อาจเพิ่งเริ่มงาน
+    if (options && typeof options.guard === 'function') options.guard(req, data, current);
 
     var patch = {};
     var changes = [];
@@ -503,7 +505,8 @@ function editRequest_(jobId, payload, actor, options) {
       }
     }
 
-    logTimeline_(id, actor, 'EDIT', '', '', 'แก้ไขข้อมูลคำขอ: ' +
+    logTimeline_(id, actor, (options && options.byRequester) ? 'REQ_EDIT' : 'EDIT', '', '',
+      ((options && options.byRequester) ? 'ผู้ขอแก้ไขข้อมูลคำขอ: ' : 'แก้ไขข้อมูลคำขอ: ') +
       changes.map(function (c) { return c.text; }).join(' / '));
     return { jobId: id, changes: changes, briefQueued: patch.briefStatus === 'PENDING' };
   });
@@ -513,7 +516,7 @@ function editRequest_(jobId, payload, actor, options) {
   }
   if (options && options.notify && result.changes.length > 0) {
     try {
-      sendRequestEditedEmail_(getRequest_(id), result.changes);
+      sendRequestEditedEmail_(getRequest_(id), result.changes, options.byRequester);
       result.notified = true;
     } catch (err) {
       logTimeline_(id, 'system', 'EMAIL_ERROR', '', '', 'แจ้งผู้ขอเรื่องแก้ไขข้อมูลไม่สำเร็จ: ' + err.message);
@@ -625,6 +628,7 @@ function getPublicView_(jobId, email, token) {
 
   var info = statusInfo_(req.status);
   var infoNeeded = live && st === STATUS.INFO_NEEDED.key;
+  var sla = live ? firstDraftSla_(req, full.replies.length ? full.replies[full.replies.length - 1].createdAt : '') : null;
   return {
     jobId: req.jobId,
     archived: archived,
@@ -652,6 +656,9 @@ function getPublicView_(jobId, email, token) {
     canApprove: inReview && !approval.approved,
     infoRequest: infoNeeded ? infoQuestion_(full.timeline) : null,
     canReply: infoNeeded,
+    canEdit: live && requesterCanEdit_(req),
+    canCancel: live && requesterCanCancel_(req),
+    calendar: live ? calendarLinks_(req, sla) : [],
     replyMaxFiles: getSettingInt_('maxFiles', 8),
     feedback: feedbackView_(full.feedback, full.feedbackItems),
     canRate: live && st === STATUS.DELIVERED.key,
@@ -686,6 +693,7 @@ function changeStatus_(jobId, toStatus, actor, options) {
   return withLock_(function () {
     var req = getRequest_(jobId);
     if (!req) throw appError_('ไม่พบเลขที่คำขอ ' + jobId);
+    if (typeof opts.guard === 'function') opts.guard(req);
     var from = str_(req.status).toUpperCase();
     var to = str_(toStatus).toUpperCase();
     if (!STATUS[to]) throw appError_('สถานะปลายทางไม่ถูกต้อง');

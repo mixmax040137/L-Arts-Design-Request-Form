@@ -26,7 +26,11 @@ var APP = {
   SHORT_NAME: 'L-Arts Design Request',
   ORG: 'ฝ่ายสื่อสารองค์กร คณะศิลปศาสตร์ มหาวิทยาลัยธรรมศาสตร์',
   ORG_SHORT: 'คณะศิลปศาสตร์ มธ.',
-  VERSION: '1.3.0',
+  VERSION: '1.5.1',
+  // รุ่นของส่วนที่ Cloudflare กับ Apps Script ใช้ร่วมกัน (15_Bridge.gs และ COLUMNS)
+  // เพิ่มเลขเฉพาะเมื่อแก้ส่วนนี้ แล้วต้องวาง Code.gs ใหม่ แก้แค่หน้าจอหรือตรรกะบน Cloudflare ไม่ต้องเพิ่ม
+  // (1 = รุ่นก่อน 1.5.0 ที่ยังไม่บอกเลขนี้)
+  BRIDGE: 2,
   TIMEZONE: 'Asia/Bangkok',
   ROOT_FOLDER_NAME: 'Design Request System'
 };
@@ -131,19 +135,35 @@ var STATUS_TRANSITIONS = {
   CANCELLED:   []
 };
 
-/** ประเภทสื่อ + ขนาดมาตรฐานที่เลือกได้ */
+/**
+ * ประเภทสื่อ + ขนาดมาตรฐานที่เลือกได้
+ * fields = หัวข้อที่ชิ้นงานประเภทนี้มักต้องมี แบบฟอร์มใช้เป็นปุ่มเติมในช่อง "ข้อความบังคับ" (ไม่บังคับกรอก)
+ * tip = คำแนะนำสั้น ๆ ที่แสดงเมื่อเลือกสื่อประเภทนั้น
+ * หัวข้อที่ความหมายเดียวกันต้องสะกดเหมือนกันทุกประเภท ผู้ขอหลายชิ้นงานจะได้ไม่เห็นหัวข้อซ้ำ
+ */
 var MEDIA_TYPES = [
-  { key: 'poster',      label: 'โปสเตอร์ประชาสัมพันธ์',      sizes: ['A4 (21 x 29.7 ซม.)', 'A3 (29.7 x 42 ซม.)', 'A2 (42 x 59.4 ซม.)', 'A1 (59.4 x 84.1 ซม.)'] },
-  { key: 'social',      label: 'สื่อโซเชียลมีเดีย',           sizes: ['จัตุรัส 1080 x 1080 px', 'แนวตั้ง 1080 x 1350 px', 'สตอรี่ 1080 x 1920 px', 'แนวนอน 1200 x 628 px'] },
-  { key: 'banner_web',  label: 'แบนเนอร์เว็บไซต์',            sizes: ['1920 x 600 px', '1200 x 628 px', '1080 x 1080 px'] },
-  { key: 'vinyl',       label: 'ป้ายไวนิล / แบ็คดรอป',        sizes: ['1 x 2 เมตร', '1.2 x 2.4 เมตร', '2 x 3 เมตร', '2.4 x 4 เมตร'] },
-  { key: 'certificate', label: 'เกียรติบัตร / ประกาศนียบัตร',  sizes: ['A4 แนวนอน', 'A4 แนวตั้ง'] },
-  { key: 'infographic', label: 'อินโฟกราฟิก',                sizes: ['1080 x 1350 px', '1080 x 1920 px', 'A4 แนวตั้ง'] },
-  { key: 'cover',       label: 'ปกเอกสาร / ปกรายงาน',        sizes: ['A4 แนวตั้ง', 'A5 แนวตั้ง'] },
-  { key: 'ecard',       label: 'อีการ์ด / การ์ดเชิญ',         sizes: ['1080 x 1080 px', '1200 x 628 px', 'A5 แนวนอน'] },
-  { key: 'standee',     label: 'ป้ายสแตนดี้ / X-Stand',       sizes: ['60 x 160 ซม.', '80 x 180 ซม.'] },
-  { key: 'slide',       label: 'เทมเพลตสไลด์นำเสนอ',          sizes: ['16:9 (1920 x 1080 px)', '4:3 (1024 x 768 px)'] },
-  { key: 'other',       label: 'อื่น ๆ (ระบุเอง)',            sizes: [] }
+  { key: 'poster',      label: 'โปสเตอร์ประชาสัมพันธ์',      sizes: ['A4 (21 x 29.7 ซม.)', 'A3 (29.7 x 42 ซม.)', 'A2 (42 x 59.4 ซม.)', 'A1 (59.4 x 84.1 ซม.)'],
+    fields: ['วันที่จัดงาน', 'เวลา', 'สถานที่', 'วิทยากร', 'ผู้จัด', 'ช่องทางลงทะเบียนหรือติดต่อ'], tip: 'แนบภาพวิทยากรและตราสัญลักษณ์ของผู้ร่วมจัดเป็นไฟล์ความละเอียดสูง' },
+  { key: 'social',      label: 'สื่อโซเชียลมีเดีย',           sizes: ['จัตุรัส 1080 x 1080 px', 'แนวตั้ง 1080 x 1350 px', 'สตอรี่ 1080 x 1920 px', 'แนวนอน 1200 x 628 px'],
+    fields: ['วันที่จัดงาน', 'เวลา', 'สถานที่', 'ช่องทางลงทะเบียนหรือติดต่อ'], tip: 'ใช้ข้อความสั้น รายละเอียดยาวใส่ในคำบรรยายโพสต์แทนได้' },
+  { key: 'banner_web',  label: 'แบนเนอร์เว็บไซต์',            sizes: ['1920 x 600 px', '1200 x 628 px', '1080 x 1080 px'],
+    fields: ['หัวข้อบนแบนเนอร์', 'วันที่จัดงาน', 'ลิงก์ปลายทาง'], tip: 'แบนเนอร์อ่านผ่านเร็ว ควรมีข้อความไม่เกิน 2 บรรทัด' },
+  { key: 'vinyl',       label: 'ป้ายไวนิล / แบ็คดรอป',        sizes: ['1 x 2 เมตร', '1.2 x 2.4 เมตร', '2 x 3 เมตร', '2.4 x 4 เมตร'],
+    fields: ['ชื่องานบนป้าย', 'วันที่จัดงาน', 'สถานที่', 'ผู้จัด'], tip: 'วัดขนาดพื้นที่ติดตั้งจริงก่อนระบุขนาด' },
+  { key: 'certificate', label: 'เกียรติบัตร / ประกาศนียบัตร',  sizes: ['A4 แนวนอน', 'A4 แนวตั้ง'],
+    fields: ['ชื่อโครงการบนเกียรติบัตร', 'ข้อความรับรอง', 'วันที่บนเกียรติบัตร', 'ชื่อและตำแหน่งผู้ลงนาม'], tip: 'แนบรายชื่อผู้รับเป็นไฟล์ Excel และตรวจตัวสะกดให้ครบก่อนส่ง' },
+  { key: 'infographic', label: 'อินโฟกราฟิก',                sizes: ['1080 x 1350 px', '1080 x 1920 px', 'A4 แนวตั้ง'],
+    fields: ['หัวข้อ', 'ประเด็นสำคัญ', 'ตัวเลขหรือสถิติ', 'แหล่งที่มาของข้อมูล'], tip: 'เรียงประเด็นตามลำดับที่ต้องการให้อ่าน' },
+  { key: 'cover',       label: 'ปกเอกสาร / ปกรายงาน',        sizes: ['A4 แนวตั้ง', 'A5 แนวตั้ง'],
+    fields: ['ชื่อเอกสาร', 'ชื่อผู้จัดทำหรือหน่วยงาน', 'ปี พ.ศ.'], tip: 'ระบุจำนวนหน้าโดยประมาณในหมายเหตุ ถ้าต้องการสันปก' },
+  { key: 'ecard',       label: 'อีการ์ด / การ์ดเชิญ',         sizes: ['1080 x 1080 px', '1200 x 628 px', 'A5 แนวนอน'],
+    fields: ['ผู้เชิญ', 'ผู้รับเชิญ', 'วันที่จัดงาน', 'เวลา', 'สถานที่', 'การแต่งกาย', 'ตอบรับภายในวันที่'], tip: 'ระบุคำขึ้นต้นและคำลงท้ายตามที่ต้องการให้ปรากฏ' },
+  { key: 'standee',     label: 'ป้ายสแตนดี้ / X-Stand',       sizes: ['60 x 160 ซม.', '80 x 180 ซม.'],
+    fields: ['ชื่องานบนป้าย', 'วันที่จัดงาน', 'สถานที่'], tip: 'เว้นข้อความสำคัญไว้ครึ่งบนของป้าย จะเห็นได้จากระยะไกล' },
+  { key: 'slide',       label: 'เทมเพลตสไลด์นำเสนอ',          sizes: ['16:9 (1920 x 1080 px)', '4:3 (1024 x 768 px)'],
+    fields: ['หัวข้อการนำเสนอ', 'ชื่อและตำแหน่งผู้นำเสนอ', 'วันที่จัดงาน'], tip: 'ระบุจำนวนรูปแบบหน้าสไลด์ที่ต้องการในหมายเหตุ' },
+  { key: 'other',       label: 'อื่น ๆ (ระบุเอง)',            sizes: [],
+    fields: ['วันที่จัดงาน', 'เวลา', 'สถานที่'], tip: '' }
 ];
 
 /** ช่องทางเผยแพร่ */
@@ -296,6 +316,12 @@ var DEFAULT_SETTINGS = {
 /** อายุ token ของเจ้าหน้าที่ (มิลลิวินาที) = 12 ชั่วโมง */
 var SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 
+/** อายุลิงก์ตั้งรหัสผ่านใหม่ (มิลลิวินาที) = 30 นาที */
+var RESET_TTL_MS = 30 * 60 * 1000;
+
+/** จำนวนครั้งต่อชั่วโมงที่อีเมลหนึ่งขอรายการคำขอหรือลิงก์ตั้งรหัสผ่านได้ (กันใช้ระบบส่งอีเมลรบกวนคนอื่น) */
+var MAIL_ME_LIMIT = 3;
+
 /** จำนวนรอบการ hash รหัสผ่าน */
 var PASSWORD_ROUNDS = 2000;
 
@@ -338,7 +364,7 @@ var BRAND = {
   primaryDark: '#b34700',
   accent: '#fbbf24',
   textDark: '#1e293b',
-  textLight: '#64748b',
+  textLight: '#56657a',
   bg: '#f8fafc',
   border: '#e2e8f0'
 };
@@ -2060,6 +2086,8 @@ function editRequest_(jobId, payload, actor, options) {
       if (Object.prototype.hasOwnProperty.call(current, key) || key === 'departmentOther') merged[key] = p[key];
     }
     var data = validateRequestPayload_(merged, { staffEdit: true });
+    // กติกาเพิ่มเติมของผู้เรียก (ผู้ขอแก้เอง) ต้องตรวจใน lock เพราะเจ้าหน้าที่อาจเพิ่งเริ่มงาน
+    if (options && typeof options.guard === 'function') options.guard(req, data, current);
 
     var patch = {};
     var changes = [];
@@ -2104,7 +2132,8 @@ function editRequest_(jobId, payload, actor, options) {
       }
     }
 
-    logTimeline_(id, actor, 'EDIT', '', '', 'แก้ไขข้อมูลคำขอ: ' +
+    logTimeline_(id, actor, (options && options.byRequester) ? 'REQ_EDIT' : 'EDIT', '', '',
+      ((options && options.byRequester) ? 'ผู้ขอแก้ไขข้อมูลคำขอ: ' : 'แก้ไขข้อมูลคำขอ: ') +
       changes.map(function (c) { return c.text; }).join(' / '));
     return { jobId: id, changes: changes, briefQueued: patch.briefStatus === 'PENDING' };
   });
@@ -2114,7 +2143,7 @@ function editRequest_(jobId, payload, actor, options) {
   }
   if (options && options.notify && result.changes.length > 0) {
     try {
-      sendRequestEditedEmail_(getRequest_(id), result.changes);
+      sendRequestEditedEmail_(getRequest_(id), result.changes, options.byRequester);
       result.notified = true;
     } catch (err) {
       logTimeline_(id, 'system', 'EMAIL_ERROR', '', '', 'แจ้งผู้ขอเรื่องแก้ไขข้อมูลไม่สำเร็จ: ' + err.message);
@@ -2226,6 +2255,7 @@ function getPublicView_(jobId, email, token) {
 
   var info = statusInfo_(req.status);
   var infoNeeded = live && st === STATUS.INFO_NEEDED.key;
+  var sla = live ? firstDraftSla_(req, full.replies.length ? full.replies[full.replies.length - 1].createdAt : '') : null;
   return {
     jobId: req.jobId,
     archived: archived,
@@ -2253,6 +2283,9 @@ function getPublicView_(jobId, email, token) {
     canApprove: inReview && !approval.approved,
     infoRequest: infoNeeded ? infoQuestion_(full.timeline) : null,
     canReply: infoNeeded,
+    canEdit: live && requesterCanEdit_(req),
+    canCancel: live && requesterCanCancel_(req),
+    calendar: live ? calendarLinks_(req, sla) : [],
     replyMaxFiles: getSettingInt_('maxFiles', 8),
     feedback: feedbackView_(full.feedback, full.feedbackItems),
     canRate: live && st === STATUS.DELIVERED.key,
@@ -2287,6 +2320,7 @@ function changeStatus_(jobId, toStatus, actor, options) {
   return withLock_(function () {
     var req = getRequest_(jobId);
     if (!req) throw appError_('ไม่พบเลขที่คำขอ ' + jobId);
+    if (typeof opts.guard === 'function') opts.guard(req);
     var from = str_(req.status).toUpperCase();
     var to = str_(toStatus).toUpperCase();
     if (!STATUS[to]) throw appError_('สถานะปลายทางไม่ถูกต้อง');
@@ -3085,7 +3119,7 @@ function emailShell_(headline, subline, bodyHtml, ctaLabel, ctaUrl) {
     '<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" ' +
       'style="max-width:620px;margin:0 auto;background:#ffffff;border-radius:18px;overflow:hidden;' +
       'border:1px solid ' + BRAND.border + ';">' +
-      '<tr><td style="background:linear-gradient(135deg,' + BRAND.primary + ' 0%,' + BRAND.accent + ' 100%);' +
+      '<tr><td style="background:' + BRAND.primary + ';background-image:linear-gradient(135deg,' + BRAND.primary + ' 0%,' + BRAND.accent + ' 100%);' +
         'padding:28px 32px;color:#ffffff;">' +
         '<div style="font-size:20px;font-weight:700;line-height:1.4;">' + escapeHtml_(headline) + '</div>' +
         '<div style="font-size:13px;opacity:.92;margin-top:6px;">' + escapeHtml_(subline) + '</div>' +
@@ -3145,6 +3179,45 @@ function deliverablesHtml_(jobId) {
 
 /* -------------------------------------------------------- อีเมลถึงผู้ขอ */
 
+/** รายการคำขอทั้งหมดของอีเมลนี้ พร้อมลิงก์ติดตามแต่ละใบ (ผู้ขอจำเลขที่คำขอไม่ได้) */
+function sendMyRequestsEmail_(email, rows, total) {
+  var list = rows.map(function (r) {
+    var url = buildTrackUrl_(r);
+    return '<div style="border:1px solid ' + BRAND.border + ';border-radius:12px;padding:12px 16px;margin-bottom:10px;">' +
+      '<div style="font-weight:700;color:' + BRAND.primary + ';">' + escapeHtml_(r.jobId) + '</div>' +
+      '<div>' + escapeHtml_(truncate_(r.projectName, 120)) + '</div>' +
+      '<div style="font-size:13px;color:' + BRAND.textLight + ';">' + escapeHtml_(statusInfo_(r.status).label) +
+      ' &middot; กำหนดใช้งาน ' + escapeHtml_(formatThaiDate_(r.dueDate)) + '</div>' +
+      (url ? '<a href="' + escapeHtml_(url) + '" style="color:' + BRAND.primary + ';font-weight:600;">เปิดหน้าติดตามงานนี้</a>' : '') +
+      '</div>';
+  }).join('');
+  return sendMail_(email, 'รายการคำขอออกแบบของท่าน',
+    emailShell_('รายการคำขอของท่าน', APP.ORG,
+      '<p>มีผู้ขอดูรายการคำขอที่ยื่นด้วยอีเมลนี้ พบ ' + total + ' รายการ' +
+      (total > rows.length ? ' แสดง ' + rows.length + ' รายการล่าสุด' : '') + '</p>' + list +
+      '<p style="font-size:13px;color:' + BRAND.textLight + ';">หากท่านไม่ได้เป็นผู้ขอ ไม่ต้องดำเนินการใด ๆ ' +
+      'และกรุณาอย่าส่งต่ออีเมลนี้ เพราะผู้ที่มีลิงก์เปิดดูงานได้</p>', '', ''));
+}
+
+/** ลิงก์ตั้งรหัสผ่านใหม่ของเจ้าหน้าที่ */
+function sendPasswordResetEmail_(user, url) {
+  return sendMail_(user.email, 'ตั้งรหัสผ่านใหม่ — ' + APP.NAME,
+    emailShell_('ตั้งรหัสผ่านใหม่', APP.ORG,
+      '<p>เรียน คุณ' + escapeHtml_(user.name) + '</p>' +
+      '<p>มีการขอตั้งรหัสผ่านใหม่สำหรับบัญชีเจ้าหน้าที่ของท่าน กดปุ่มด้านล่างภายใน 30 นาที ลิงก์ใช้ได้ครั้งเดียว</p>' +
+      '<p>หากท่านไม่ได้เป็นผู้ขอ ไม่ต้องดำเนินการใด ๆ รหัสผ่านเดิมยังใช้ได้ตามปกติ และห้ามส่งต่อลิงก์นี้ให้ผู้อื่น</p>',
+      'ตั้งรหัสผ่านใหม่', url));
+}
+
+/** แจ้งเจ้าของบัญชีเมื่อรหัสผ่านถูกเปลี่ยนผ่านลิงก์ในอีเมล */
+function sendPasswordChangedEmail_(user) {
+  return sendMail_(user.email, 'เปลี่ยนรหัสผ่านแล้ว — ' + APP.NAME,
+    emailShell_('เปลี่ยนรหัสผ่านแล้ว', APP.ORG,
+      '<p>เรียน คุณ' + escapeHtml_(user.name) + '</p>' +
+      '<p>รหัสผ่านบัญชีเจ้าหน้าที่ของท่านถูกเปลี่ยนเมื่อ ' + escapeHtml_(formatThaiDate_(nowIso_(), true)) + '</p>' +
+      '<p>หากท่านไม่ได้เป็นผู้เปลี่ยน กรุณากด "ลืมรหัสผ่าน" เพื่อตั้งรหัสใหม่ทันที และแจ้งผู้ดูแลระบบ</p>', '', ''));
+}
+
 /** อีเมลยืนยันการรับคำขอ พร้อมเลขที่งานและลิงก์ติดตาม */
 function sendConfirmationEmail_(req) {
   var trackUrl = buildTrackUrl_(req);
@@ -3169,12 +3242,13 @@ function sendConfirmationEmail_(req) {
       ['ไฟล์แนบ', int_(req.attachmentCount) + ' ไฟล์']
     ]) +
     '<div style="font-weight:600;margin-bottom:4px;">รายการชิ้นงานที่ขอรับบริการ</div>' +
-    deliverablesHtml_(req.jobId) +
+    deliverablesHtml_(req.jobId) + calendarHtml_(req) +
     emailNotice_(
       '<strong>ขั้นตอนถัดไป</strong><br>' +
       'เจ้าหน้าที่จะตรวจสอบความครบถ้วนของข้อมูลและจัดลำดับคิวงาน ' +
       'ท่านสามารถติดตามสถานะได้ตลอดเวลาจากลิงก์ด้านล่าง ' +
       'และจะได้รับอีเมลแจ้งเตือนทุกครั้งที่สถานะงานเปลี่ยนแปลง<br>' +
+      'หากกรอกผิดหรือโครงการเลื่อน แก้ไขหรือยกเลิกคำขอเองได้ในหน้าติดตาม ก่อนเจ้าหน้าที่เริ่มออกแบบ<br>' +
       'สิทธิ์การแก้ไขชิ้นงาน: ไม่เกิน <strong>' + int_(req.revisionLimit) + ' รอบ</strong> ต่อหนึ่งคำขอ'
     );
   return sendMail_(req.requesterEmail,
@@ -3256,26 +3330,64 @@ function sendStatusChangeEmail_(req, fromStatus, toStatus, detail) {
 }
 
 /** แจ้งผู้ขอเมื่อเจ้าหน้าที่ปรับข้อมูลคำขอ (เมื่อเจ้าหน้าที่เลือกให้แจ้ง) */
-function sendRequestEditedEmail_(req, changes) {
+function sendRequestEditedEmail_(req, changes, byRequester) {
   var trackUrl = buildTrackUrl_(req);
   var items = changes.map(function (c) {
     return '<li style="margin-bottom:4px;">' + escapeHtml_(c.text) + '</li>';
   }).join('');
   var body =
     '<p>เรียน คุณ' + escapeHtml_(req.requesterName) + '</p>' +
-    '<p>ฝ่ายสื่อสารองค์กรได้ปรับปรุงข้อมูลคำขอของท่านตามที่ได้ประสานงานกันไว้ ดังนี้</p>' +
+    '<p>' + (byRequester ? 'ระบบบันทึกการแก้ไขคำขอที่ท่านทำผ่านหน้าติดตามแล้ว ดังนี้'
+      : 'ฝ่ายสื่อสารองค์กรได้ปรับปรุงข้อมูลคำขอของท่านตามที่ได้ประสานงานกันไว้ ดังนี้') + '</p>' +
     '<ul style="padding-left:20px;margin:4px 0 14px 0;font-size:13px;line-height:1.7;">' + items + '</ul>' +
     emailTable_([
       ['เลขที่คำขอ', '<strong>' + escapeHtml_(req.jobId) + '</strong>'],
       ['ชื่อโครงการ', escapeHtml_(req.projectName)],
       ['กำหนดใช้งาน', escapeHtml_(formatThaiDate_(req.dueDate))]
     ]) +
-    '<p style="font-size:13px;color:' + BRAND.textLight + ';">หากข้อมูลไม่ถูกต้อง กรุณาตอบกลับอีเมลฉบับนี้</p>';
+    (changes.some(function (c) { return c.field === 'dueDate'; })
+      ? '<p style="font-size:13px;">หากเพิ่มงานนี้ลงปฏิทินไว้แล้ว กรุณาแก้วันที่ในปฏิทินด้วย</p>' + calendarHtml_(req) : '') +
+    '<p style="font-size:13px;color:' + BRAND.textLight + ';">หาก' + (byRequester ? 'ท่านไม่ได้เป็นผู้แก้ไข' : 'ข้อมูลไม่ถูกต้อง') +
+    ' กรุณาตอบกลับอีเมลฉบับนี้</p>';
   return sendMail_(req.requesterEmail, '[' + req.jobId + '] ปรับปรุงข้อมูลคำขอ',
     emailShell_('ปรับปรุงข้อมูลคำขอ', req.projectName, body, trackUrl ? 'ดูรายละเอียดงาน' : '', trackUrl));
 }
 
+/** ลิงก์เพิ่มลง Google Calendar ในอีเมล */
+function calendarHtml_(req) {
+  var links = calendarLinks_(req, firstDraftSla_(req, lastReplyMap_()[str_(req.jobId)]));
+  if (links.length === 0) return '';
+  return '<p style="font-size:13px;margin:0 0 14px 0;">เพิ่มลง Google Calendar: ' + links.map(function (l) {
+    return '<a href="' + escapeHtml_(l.url) + '" style="color:' + BRAND.primary + ';font-weight:600;">' +
+      escapeHtml_(l.label + ' ' + formatThaiDate_(l.date)) + '</a>';
+  }).join(' &middot; ') + '</p>';
+}
+
 /* --------------------------------------------------- อีเมลถึงเจ้าหน้าที่ */
+
+/** แจ้งเจ้าหน้าที่และผู้รับผิดชอบ เมื่อผู้ขอแก้ไขหรือยกเลิกคำขอเอง */
+function sendRequesterChangeToStaffEmail_(req, kind, lines) {
+  var to = staffRecipients_();
+  var contact = str_(req.assignedTo) ? assigneeContact_(req.assignedTo) : null;
+  if (contact && to.indexOf(str_(contact.email).toLowerCase()) < 0) to.push(str_(contact.email).toLowerCase());
+  if (to.length === 0) return false;
+  var cancel = kind === 'cancel';
+  var adminUrl = adminJobUrl_(req.jobId);
+  var title = cancel ? 'ผู้ขอยกเลิกคำขอ' : 'ผู้ขอแก้ไขข้อมูลคำขอ';
+  var body =
+    '<p>' + (cancel ? 'ผู้ขอยกเลิกคำขอนี้ก่อนเริ่มออกแบบ ไม่ต้องดำเนินการต่อ'
+      : 'ผู้ขอแก้ไขคำขอนี้ก่อนเริ่มออกแบบ กรุณาใช้ข้อมูลล่าสุดในระบบ') + '</p>' +
+    emailTable_([
+      ['เลขที่คำขอ', '<strong>' + escapeHtml_(req.jobId) + '</strong>'],
+      ['ชื่อโครงการ', escapeHtml_(req.projectName)],
+      ['ผู้ขอ', escapeHtml_(req.requesterName)],
+      ['กำหนดใช้งาน', escapeHtml_(formatThaiDate_(req.dueDate))]
+    ]) +
+    emailNotice_('<strong>' + (cancel ? 'เหตุผล' : 'สิ่งที่แก้ไข') + '</strong><br>' +
+      lines.map(function (x) { return nl2br_(x); }).join('<br>'));
+  return sendMail_(to, '[' + req.jobId + '] ' + title,
+    emailShell_(title, req.projectName, body, adminUrl ? 'เปิดคำขอนี้' : '', adminUrl));
+}
 
 /** แจ้งผู้ออกแบบเมื่อมีงานมอบหมายให้ (เฉพาะผู้ออกแบบที่ใส่อีเมลไว้) */
 function sendAssignedEmail_(req, designer, actor) {
@@ -3289,7 +3401,7 @@ function sendAssignedEmail_(req, designer, actor) {
       ['สถานะ', escapeHtml_(statusInfo_(req.status).label)],
       ['กำหนดใช้งาน', escapeHtml_(formatThaiDate_(req.dueDate))]
     ]) +
-    '<div style="font-weight:600;margin-bottom:4px;">รายการชิ้นงาน</div>' + deliverablesHtml_(req.jobId);
+    '<div style="font-weight:600;margin-bottom:4px;">รายการชิ้นงาน</div>' + deliverablesHtml_(req.jobId) + calendarHtml_(req);
   return sendMail_(designer.email, '[' + req.jobId + '] มอบหมายงานให้คุณ — ' + str_(req.projectName),
     emailShell_('มีงานมอบหมายให้คุณ', req.projectName, body, adminUrl ? 'เปิดคำขอนี้' : '', adminUrl));
 }
@@ -3994,6 +4106,76 @@ function changePassword_(token, currentPassword, newPassword) {
   return true;
 }
 
+/* ------------------------------------------------------- ลืมรหัสผ่าน */
+
+/**
+ * จำกัดคำสั่งที่ส่งอีเมลหาคนอื่นได้โดยไม่ต้องเข้าสู่ระบบ
+ * นับทุกอีเมลเหมือนกัน ไม่ว่าจะมีในระบบหรือไม่ ผู้เรียกจึงเดาจากผลลัพธ์ไม่ได้ว่าอีเมลใดมีข้อมูล
+ */
+function checkMailMe_(kind, email) {
+  var cache = CacheService.getScriptCache();
+  var key = 'mail-me:' + kind + ':' + str_(email).toLowerCase();
+  var used = int_(cache.get(key), 0);
+  if (used >= MAIL_ME_LIMIT) {
+    throw appError_('ขอไปแล้ว ' + MAIL_ME_LIMIT + ' ครั้งในหนึ่งชั่วโมง กรุณาตรวจกล่องจดหมายและโฟลเดอร์สแปม ' +
+      'หรือรอหนึ่งชั่วโมงแล้วลองใหม่');
+  }
+  cache.put(key, String(used + 1), 3600);
+}
+
+/**
+ * ลายมือชื่อของลิงก์ตั้งรหัสผ่าน ผูกกับ salt ปัจจุบัน ตั้งรหัสใหม่แล้ว salt เปลี่ยน ลิงก์จึงใช้ได้ครั้งเดียว
+ * ขึ้นต้นด้วย reset: เพื่อไม่ให้ใช้แทน token เข้าสู่ระบบหรือ token ติดตามงานได้
+ */
+function resetSignature_(user, exp) {
+  return hmac_('reset:' + str_(user.email).toLowerCase() + ':' + str_(user.salt) + ':' + exp, getProp_(PROP.SECRET));
+}
+
+/** บัญชีที่ตรงกับลิงก์ตั้งรหัสผ่าน (ลิงก์ไม่มีอีเมล จึงเทียบลายมือชื่อทุกบัญชีที่ใช้งานอยู่) */
+function resetUser_(token) {
+  var t = str_(token);
+  var cut = t.indexOf('-');
+  var exp = cut > 0 ? parseInt(t.substring(0, cut), 36) : 0;
+  var user = null;
+  if (exp && new Date().getTime() <= exp) {
+    readAll_(SHEET.USERS).forEach(function (u) {
+      if (str_(u.active).toUpperCase() === 'TRUE' &&
+        timingSafeEqual_(resetSignature_(u, exp), t.substring(cut + 1))) user = u;
+    });
+  }
+  if (!user) {
+    throw appError_('ลิงก์ตั้งรหัสผ่านหมดอายุหรือใช้ไปแล้ว กรุณากด "ลืมรหัสผ่าน" ที่หน้าเข้าสู่ระบบเพื่อขอลิงก์ใหม่');
+  }
+  return user;
+}
+
+/** ขอลิงก์ตั้งรหัสผ่านใหม่ คำตอบเหมือนกันเสมอไม่ว่าอีเมลจะมีบัญชีหรือไม่ */
+function forgotPassword_(email) {
+  var mail = str_(email).toLowerCase();
+  if (!isValidEmail_(mail)) throw appError_('รูปแบบอีเมลไม่ถูกต้อง');
+  checkMailMe_('reset', mail);
+  var user = findBy_(SHEET.USERS, 'email', mail);
+  var base = safeWebAppUrl_();
+  if (user && base && str_(user.active).toUpperCase() === 'TRUE') {
+    var exp = new Date().getTime() + RESET_TTL_MS;
+    sendPasswordResetEmail_(user, base + '?page=reset&t=' +
+      encodeURIComponent(exp.toString(36) + '-' + resetSignature_(user, exp)));
+  }
+  return { sent: true };
+}
+
+/** ตั้งรหัสผ่านใหม่จากลิงก์ในอีเมล ทุกเครื่องที่เข้าสู่ระบบค้างไว้จะหลุดออก */
+function resetPassword_(token, newPassword) {
+  var password = str_(newPassword);
+  var user = resetUser_(token);
+  if (password.length < 8) throw appError_('รหัสผ่านใหม่ต้องมีอย่างน้อย 8 ตัวอักษร');
+  var salt = Utilities.getUuid();
+  update_(SHEET.USERS, user._row, { salt: salt, passwordHash: hashPassword_(password, salt) });
+  clearLoginAttempts_(user.email);
+  sendPasswordChangedEmail_(user);
+  return { email: str_(user.email) };
+}
+
 /** รายชื่อเจ้าหน้าที่ (ผู้ดูแลระบบเท่านั้น) */
 function listUsers_(token) {
   requireAdmin_(token);
@@ -4385,7 +4567,7 @@ function doGet(e) {
   if (page === 'failover') return bridgeFailoverPage_();
   if (isBackupMode_()) return bridgeRedirectPage_(params);
 
-  var allowedPages = ['home', 'form', 'track', 'login', 'admin', 'setup', 'resources'];
+  var allowedPages = ['home', 'form', 'track', 'login', 'admin', 'setup', 'resources', 'reset'];
   if (allowedPages.indexOf(page) < 0) page = 'home';
 
   // ติดตั้งระบบให้อัตโนมัติเมื่อเปิดเว็บแอปครั้งแรก
@@ -4581,6 +4763,31 @@ function apiTrack(jobId, email, token) {
   });
 }
 
+/** ผู้ขอจำเลขที่คำขอไม่ได้: ส่งรายการพร้อมลิงก์ไปที่อีเมลนั้น (ไม่แสดงบนหน้าเว็บ) */
+function apiFindRequests(email) {
+  return respond_(function () { return mailMyRequests_(email); });
+}
+
+/** รายละเอียดงานเดิมสำหรับยื่นคำขอใหม่ */
+function apiCopyRequest(jobId, email, token) {
+  return respond_(function () { return copyRequest_(jobId, email, token); });
+}
+
+/** ข้อมูลสำหรับเปิดฟอร์มแก้ไขคำขอของผู้ขอ */
+function apiOwnRequestForm(jobId, email, token) {
+  return respond_(function () { return ownRequestForm_(jobId, email, token); });
+}
+
+/** ผู้ขอแก้ไขคำขอเองก่อนเริ่มออกแบบ */
+function apiEditOwnRequest(jobId, email, token, payload) {
+  return respond_(function () { return editOwnRequest_(jobId, email, token, payload); });
+}
+
+/** ผู้ขอยกเลิกคำขอเองก่อนเริ่มออกแบบ */
+function apiCancelOwnRequest(jobId, email, token, reason) {
+  return respond_(function () { return cancelOwnRequest_(jobId, email, token, reason); });
+}
+
 /** ผู้ขอรับบริการส่งคำขอแก้ไข */
 function apiRequestRevision(jobId, email, token, comment) {
   return respond_(function () {
@@ -4608,6 +4815,16 @@ function apiLogin(email, password) {
   return respond_(function () {
     return login_(email, password);
   });
+}
+
+/** ลืมรหัสผ่าน: ส่งลิงก์ตั้งรหัสใหม่ไปที่อีเมลของบัญชี */
+function apiForgotPassword(email) {
+  return respond_(function () { return forgotPassword_(email); });
+}
+
+/** ตั้งรหัสผ่านใหม่จากลิงก์ในอีเมล */
+function apiResetPassword(resetToken, newPassword) {
+  return respond_(function () { return resetPassword_(resetToken, newPassword); });
 }
 
 function apiVerifySession(token) {
@@ -4729,6 +4946,7 @@ function adminJobView_(jobId) {
     },
     row: archived ? null : listRowView_(r, lastReply),
     edit: archived ? null : requestToPayload_(r, full.deliverables),
+    calendar: archived ? [] : calendarLinks_(r, sla),
     replies: full.replies.map(replyView_),
     feedback: feedbackView_(full.feedback, full.feedbackItems),
     deliverables: full.deliverables.map(function (d) {
@@ -4999,7 +5217,7 @@ function apiAdminExport(token, filter) {
 }
 
 /** ข้อมูลดิบของสุขภาพระบบ บน Cloudflare ถูกแทนด้วย overrides.js (Apps Script เป็นระบบหลักเองจึงไม่มีคิวสำรอง) */
-function healthData_() { return { mailErrors: [], pending: 0, stuckMinutes: 0, lastError: '', backupAt: '', backupLate: false }; }
+function healthData_() { return { mailErrors: [], pending: 0, stuckMinutes: 0, lastError: '', backupAt: '', backupLate: false, peer: null }; }
 function clearMailErrors_() {}
 
 /** สิ่งที่เจ้าหน้าที่ควรรู้: อีเมลส่งไม่ถึง สำรองค้าง สำเนารายสัปดาห์ขาด และยังไม่ใส่วันหยุดปีหน้า */
@@ -5016,6 +5234,11 @@ function apiAdminHealth(token) {
     if (h.backupLate) {
       warnings.push({ key: 'backup', title: 'ไม่ได้ทำสำเนารายสัปดาห์เกิน 10 วัน',
         detail: 'สำเนาล่าสุด ' + (h.backupAt || 'ยังไม่มี') + ' ให้ผู้ดูแลระบบตรวจว่า Apps Script เป็นรุ่นล่าสุด' });
+    }
+    if (h.peer && h.peer.outdated) {
+      warnings.push({ key: 'peer', title: 'Apps Script (ระบบสำรอง) ต้องอัปเดต' + (h.peer.version ? ' ตอนนี้เป็นรุ่น ' + h.peer.version : ''),
+        detail: 'ระบบหลักยังใช้งานได้ตามปกติ แต่จะจับคู่ใหม่ไม่ได้ ให้ผู้ดูแลระบบวาง Code.gs รุ่น ' + APP.VERSION +
+          ' ใน Apps Script แล้วเลือก Deploy → Manage deployments → New version (แถบนี้หายเองภายในราว 10 นาที)' });
     }
     // เริ่มเตือนตั้งแต่เดือนพฤศจิกายน เพราะงานปลายปีนับวันทำการข้ามปี
     var now = new Date();
@@ -5166,6 +5389,8 @@ function apiAdminSaveUser(token, payload) {
  * 11_Requester.gs — สิ่งที่ผู้ขอรับบริการทำเองได้ผ่านหน้าติดตาม
  *  - ตอบ "รอข้อมูลเพิ่มเติม" พร้อมแนบไฟล์ แล้วงานกลับเข้าคิวอัตโนมัติ
  *  - ประเมินความพึงพอใจหลังส่งมอบ
+ *  - แก้ไขรายละเอียดหรือยกเลิกคำขอเอง ก่อนเจ้าหน้าที่เริ่มออกแบบ
+ *  - ขอรายการคำขอทั้งหมดของตนทางอีเมล และคัดลอกรายละเอียดงานเดิมไปยื่นคำขอใหม่
  * ยืนยันตัวตนด้วย token จากลิงก์ในอีเมล หรืออีเมลที่ใช้ยื่นคำขอ เหมือนหน้าติดตาม
  */
 
@@ -5418,6 +5643,180 @@ function submitFeedback_(jobId, email, token, rating, comment, items) {
     }
   }
   return { jobId: id, rating: result.rating, items: result.items, updated: result.updated };
+}
+
+/* ------------------------------------ จำเลขที่คำขอไม่ได้ และยื่นจากงานเดิม */
+
+var MY_REQUESTS_MAX = 20;
+
+/** ส่งรายการคำขอไปที่อีเมลผู้ยื่น คำตอบบนหน้าเว็บเหมือนกันเสมอ คนอื่นจึงไม่รู้ว่าอีเมลใดเคยยื่น */
+function mailMyRequests_(email) {
+  var mail = str_(email).toLowerCase();
+  if (!isValidEmail_(mail)) throw appError_('รูปแบบอีเมลไม่ถูกต้อง');
+  checkMailMe_('find', mail);
+  var rows = readAll_(SHEET.REQUESTS).concat(readArchive_(SHEET.REQUESTS)).filter(function (r) {
+    return str_(r.requesterEmail).toLowerCase() === mail && str_(r.submittedAt);
+  });
+  if (rows.length > 0) {
+    rows.sort(function (a, b) { return str_(a.createdAt) < str_(b.createdAt) ? 1 : -1; });
+    sendMyRequestsEmail_(mail, rows.slice(0, MY_REQUESTS_MAX), rows.length);
+  }
+  return { sent: true };
+}
+
+/**
+ * รายละเอียดงานเดิมสำหรับเติมในแบบฟอร์มใหม่ (รวมงานที่เก็บถาวรแล้ว)
+ * ไม่คืนข้อมูลติดต่อ วันที่ และผู้ออกแบบ เพราะต้องระบุใหม่ทุกครั้ง
+ */
+function copyRequest_(jobId, email, token) {
+  var id = str_(jobId).toUpperCase();
+  var full = getRequestFull_(id) || archivedRequestFull_(id);
+  var ok = full && ((token && verifyTrackToken_(id, token)) ||
+    (email && str_(email).toLowerCase() === str_(full.request.requesterEmail).toLowerCase()));
+  if (!ok) throw appError_('ไม่พบคำขอที่ตรงกับข้อมูลที่กรอก กรุณาเปิดจากลิงก์ในอีเมล หรือค้นหาด้วยอีเมลที่ใช้ยื่นคำขอ');
+  var r = full.request;
+  return {
+    jobId: str_(r.jobId),
+    projectName: str_(r.projectName),
+    objective: str_(r.objective),
+    targetAudience: str_(r.targetAudience),
+    keyMessage: str_(r.keyMessage),
+    mandatoryText: str_(r.mandatoryText),
+    referenceUrl: str_(r.referenceUrl),
+    notes: str_(r.notes),
+    channels: splitList_(r.channels),
+    deliverables: full.deliverables.map(function (d) {
+      return {
+        mediaType: str_(d.mediaType),
+        mediaOther: str_(d.mediaType) === 'other' ? str_(d.mediaLabel) : '',
+        size: str_(d.size), quantity: int_(d.quantity, 1), note: str_(d.note)
+      };
+    })
+  };
+}
+
+/* ------------------------------ ผู้ขอแก้ไขหรือยกเลิกคำขอเองก่อนเริ่มออกแบบ */
+
+/** ช่องที่ผู้ขอแก้เองได้ ข้อมูลติดต่อแก้เองไม่ได้ เพราะอีเมลใช้ยืนยันตัวตน และหน้าติดตามไม่แสดงเบอร์โทรกับไอดีไลน์ */
+var REQUESTER_EDIT_FIELDS = ['projectName', 'eventDate', 'dueDate', 'rushReason', 'objective', 'targetAudience',
+  'keyMessage', 'mandatoryText', 'referenceUrl', 'channels', 'notes', 'deliverables'];
+/** จำกัดจำนวนครั้งต่อคำขอ เพราะทุกครั้งส่งอีเมลแจ้งเจ้าหน้าที่ */
+var REQUESTER_EDIT_MAX = 10;
+
+/** งานยังไม่เริ่มออกแบบ (startedAt ไม่ถูกล้างแม้เจ้าหน้าที่ย้อนสถานะกลับ) */
+function notStarted_(req) {
+  return !!str_(req.submittedAt) && !str_(req.startedAt);
+}
+
+/** ระหว่างรอข้อมูลเพิ่มเติมให้ตอบในกล่องคำถาม ไม่แก้ฟอร์ม งานจะได้กลับเข้าคิว */
+function requesterCanEdit_(req) {
+  return notStarted_(req) && str_(req.status) === STATUS.NEW.key;
+}
+
+function requesterCanCancel_(req) {
+  return notStarted_(req) && [STATUS.NEW.key, STATUS.INFO_NEEDED.key].indexOf(str_(req.status)) >= 0;
+}
+
+/** ข้อมูลปัจจุบันสำหรับเปิดฟอร์มแก้ไขของผู้ขอ (ไม่มีข้อมูลติดต่อ) */
+function ownRequestForm_(jobId, email, token) {
+  var req = requireRequester_(jobId, email, token);
+  if (!requesterCanEdit_(req)) throw appError_(lockedMessage_(req, 'แก้ไข'));
+  var all = requestToPayload_(req, getRequestFull_(req.jobId).deliverables);
+  var out = { jobId: str_(req.jobId) };
+  REQUESTER_EDIT_FIELDS.forEach(function (k) { out[k] = all[k]; });
+  return out;
+}
+
+function lockedMessage_(req, verb) {
+  return 'คำขอนี้อยู่ในสถานะ "' + statusInfo_(req.status).label + '" จึง' + verb + 'เองไม่ได้แล้ว ' +
+    'กรุณาติดต่อฝ่ายสื่อสารองค์กรที่ ' + getSetting_('contactEmail', DEFAULT_SETTINGS.contactEmail);
+}
+
+/** ผู้ขอแก้ไขรายละเอียดงาน แจ้งเจ้าหน้าที่ ผู้ออกแบบ และตัวผู้ขอทางอีเมล */
+function editOwnRequest_(jobId, email, token, payload) {
+  var id = str_(requireRequester_(jobId, email, token).jobId);
+  var src = (payload && typeof payload === 'object') ? payload : {};
+  var clean = {};
+  REQUESTER_EDIT_FIELDS.forEach(function (k) {
+    if (Object.prototype.hasOwnProperty.call(src, k)) clean[k] = src[k];
+  });
+  var actor = str_(getRequest_(id).requesterName);
+  var res = editRequest_(id, clean, actor, {
+    notify: true,
+    byRequester: true,
+    guard: function (req, data, current) {
+      if (!requesterCanEdit_(req)) throw appError_(lockedMessage_(req, 'แก้ไข'));
+      var used = getTimeline_(id).filter(function (t) { return str_(t.action) === 'REQ_EDIT'; }).length;
+      if (used >= REQUESTER_EDIT_MAX) {
+        throw appError_('แก้ไขคำขอนี้เองครบ ' + REQUESTER_EDIT_MAX + ' ครั้งแล้ว หากต้องแก้เพิ่ม กรุณาติดต่อฝ่ายสื่อสารองค์กร');
+      }
+      // ตรวจกำหนดใช้งานเฉพาะเมื่อเปลี่ยน คำขอที่ยื่นไว้นานแล้วต้องแก้ช่องอื่นได้โดยไม่ติดกติกางานด่วน
+      if (data.dueDate === current.dueDate) return;
+      var days = daysBetween_(new Date(), data.dueDate);
+      if (days < 0) throw appError_('วันที่ต้องการใช้งานต้องไม่เป็นวันที่ผ่านมาแล้ว');
+      var minLead = getSettingInt_('minLeadDays', 7);
+      if (days < minLead && !data.rushReason) {
+        throw appError_('กำหนดใช้งานเหลือน้อยกว่า ' + minLead + ' วัน กรุณาระบุเหตุผลความจำเป็นเร่งด่วน');
+      }
+    }
+  });
+  if (res.changes.length > 0) {
+    notifyRequesterChange_(id, 'edit', res.changes.map(function (c) { return c.text; }));
+  }
+  return { jobId: id, changes: res.changes.map(function (c) { return c.text; }) };
+}
+
+/** ผู้ขอยกเลิกคำขอ ผู้ขอได้อีเมลยืนยันด้วย จึงรู้ทันทีถ้ามีคนอื่นยกเลิกแทน */
+function cancelOwnRequest_(jobId, email, token, reason) {
+  var req = requireRequester_(jobId, email, token);
+  var text = truncate_(reason, 400);
+  if (text.length < 3) throw appError_('กรุณาระบุเหตุผลในการยกเลิก เช่น เลื่อนโครงการ หรือยื่นซ้ำ');
+  changeStatus_(req.jobId, STATUS.CANCELLED.key, str_(req.requesterName), {
+    cancelReason: 'ผู้ขอยกเลิกเอง: ' + text,
+    guard: function (r) {
+      if (!requesterCanCancel_(r)) throw appError_(lockedMessage_(r, 'ยกเลิก'));
+    }
+  });
+  notifyRequesterChange_(str_(req.jobId), 'cancel', [text]);
+  return { jobId: str_(req.jobId) };
+}
+
+function notifyRequesterChange_(id, kind, lines) {
+  try {
+    sendRequesterChangeToStaffEmail_(getRequest_(id), kind, lines);
+  } catch (err) {
+    logTimeline_(id, 'system', 'EMAIL_ERROR', '', '', 'แจ้งเจ้าหน้าที่ไม่สำเร็จ: ' + err.message);
+  }
+}
+
+/* --------------------------------------------------- เพิ่มลง Google Calendar */
+
+/**
+ * ลิงก์เปิดหน้าสร้างนัดใน Google Calendar ของผู้กด (ระบบไม่เชื่อมต่อปฏิทินของใคร)
+ * ปฏิทินมักแชร์กับคนอื่น จึงไม่ใส่ข้อมูลติดต่อหรือลิงก์ที่มี token
+ */
+function calendarLinks_(req, sla) {
+  var st = str_(req.status);
+  if (!str_(req.submittedAt) || st === STATUS.DELIVERED.key || st === STATUS.CANCELLED.key) return [];
+  var id = str_(req.jobId);
+  var base = safeWebAppUrl_();
+  var out = [];
+  function add(key, label, title, date) {
+    var d = startOfDay_(parseDate_(date));
+    if (!d || daysBetween_(new Date(), d) < 0) return;
+    var end = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
+    var f = function (x) { return Utilities.formatDate(x, APP.TIMEZONE, 'yyyyMMdd'); };
+    out.push({
+      key: key, label: label, date: Utilities.formatDate(d, APP.TIMEZONE, 'yyyy-MM-dd'),
+      url: 'https://calendar.google.com/calendar/render?action=TEMPLATE' +
+        '&text=' + encodeURIComponent(title + ': ' + truncate_(req.projectName, 100)) +
+        '&dates=' + f(d) + '/' + f(end) +
+        '&details=' + encodeURIComponent('เลขที่คำขอ ' + id + (base ? '\nติดตามงาน ' + base + '?page=track&job=' + id : ''))
+    });
+  }
+  if (sla) add('draft', 'กำหนดส่งร่างแรก', 'ส่งร่างแรก', sla.dueDate);
+  add('due', 'กำหนดใช้งาน', 'ใช้งานชิ้นงาน', req.dueDate);
+  return out;
 }
 
 
@@ -6238,7 +6637,7 @@ function bridgeHandle_(b) {
   if (op === 'batch') return bridgeBatch_(Array.isArray(b.ops) ? b.ops : []);
   if (op === 'io') return bridgeIo_(str_(b.kind), b.args || {});
   if (op === 'stage') return bridgeStage_(b);
-  if (op === 'status') return { ok: true, mode: getProp_(BRIDGE.MODE), version: APP.VERSION };
+  if (op === 'status') return { ok: true, mode: getProp_(BRIDGE.MODE), version: APP.VERSION, bridge: APP.BRIDGE };
   return { ok: false, error: 'ไม่รู้จักคำสั่ง ' + op };
 }
 
@@ -6333,6 +6732,7 @@ function bridgeExport_() {
   return {
     ok: true,
     version: APP.VERSION,
+    bridge: APP.BRIDGE,
     mainId: book.getId(),
     sheetUrl: book.getUrl(),
     main: main,

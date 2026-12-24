@@ -90,7 +90,7 @@ function emailShell_(headline, subline, bodyHtml, ctaLabel, ctaUrl) {
     '<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" ' +
       'style="max-width:620px;margin:0 auto;background:#ffffff;border-radius:18px;overflow:hidden;' +
       'border:1px solid ' + BRAND.border + ';">' +
-      '<tr><td style="background:linear-gradient(135deg,' + BRAND.primary + ' 0%,' + BRAND.accent + ' 100%);' +
+      '<tr><td style="background:' + BRAND.primary + ';background-image:linear-gradient(135deg,' + BRAND.primary + ' 0%,' + BRAND.accent + ' 100%);' +
         'padding:28px 32px;color:#ffffff;">' +
         '<div style="font-size:20px;font-weight:700;line-height:1.4;">' + escapeHtml_(headline) + '</div>' +
         '<div style="font-size:13px;opacity:.92;margin-top:6px;">' + escapeHtml_(subline) + '</div>' +
@@ -150,6 +150,45 @@ function deliverablesHtml_(jobId) {
 
 /* -------------------------------------------------------- อีเมลถึงผู้ขอ */
 
+/** รายการคำขอทั้งหมดของอีเมลนี้ พร้อมลิงก์ติดตามแต่ละใบ (ผู้ขอจำเลขที่คำขอไม่ได้) */
+function sendMyRequestsEmail_(email, rows, total) {
+  var list = rows.map(function (r) {
+    var url = buildTrackUrl_(r);
+    return '<div style="border:1px solid ' + BRAND.border + ';border-radius:12px;padding:12px 16px;margin-bottom:10px;">' +
+      '<div style="font-weight:700;color:' + BRAND.primary + ';">' + escapeHtml_(r.jobId) + '</div>' +
+      '<div>' + escapeHtml_(truncate_(r.projectName, 120)) + '</div>' +
+      '<div style="font-size:13px;color:' + BRAND.textLight + ';">' + escapeHtml_(statusInfo_(r.status).label) +
+      ' &middot; กำหนดใช้งาน ' + escapeHtml_(formatThaiDate_(r.dueDate)) + '</div>' +
+      (url ? '<a href="' + escapeHtml_(url) + '" style="color:' + BRAND.primary + ';font-weight:600;">เปิดหน้าติดตามงานนี้</a>' : '') +
+      '</div>';
+  }).join('');
+  return sendMail_(email, 'รายการคำขอออกแบบของท่าน',
+    emailShell_('รายการคำขอของท่าน', APP.ORG,
+      '<p>มีผู้ขอดูรายการคำขอที่ยื่นด้วยอีเมลนี้ พบ ' + total + ' รายการ' +
+      (total > rows.length ? ' แสดง ' + rows.length + ' รายการล่าสุด' : '') + '</p>' + list +
+      '<p style="font-size:13px;color:' + BRAND.textLight + ';">หากท่านไม่ได้เป็นผู้ขอ ไม่ต้องดำเนินการใด ๆ ' +
+      'และกรุณาอย่าส่งต่ออีเมลนี้ เพราะผู้ที่มีลิงก์เปิดดูงานได้</p>', '', ''));
+}
+
+/** ลิงก์ตั้งรหัสผ่านใหม่ของเจ้าหน้าที่ */
+function sendPasswordResetEmail_(user, url) {
+  return sendMail_(user.email, 'ตั้งรหัสผ่านใหม่ — ' + APP.NAME,
+    emailShell_('ตั้งรหัสผ่านใหม่', APP.ORG,
+      '<p>เรียน คุณ' + escapeHtml_(user.name) + '</p>' +
+      '<p>มีการขอตั้งรหัสผ่านใหม่สำหรับบัญชีเจ้าหน้าที่ของท่าน กดปุ่มด้านล่างภายใน 30 นาที ลิงก์ใช้ได้ครั้งเดียว</p>' +
+      '<p>หากท่านไม่ได้เป็นผู้ขอ ไม่ต้องดำเนินการใด ๆ รหัสผ่านเดิมยังใช้ได้ตามปกติ และห้ามส่งต่อลิงก์นี้ให้ผู้อื่น</p>',
+      'ตั้งรหัสผ่านใหม่', url));
+}
+
+/** แจ้งเจ้าของบัญชีเมื่อรหัสผ่านถูกเปลี่ยนผ่านลิงก์ในอีเมล */
+function sendPasswordChangedEmail_(user) {
+  return sendMail_(user.email, 'เปลี่ยนรหัสผ่านแล้ว — ' + APP.NAME,
+    emailShell_('เปลี่ยนรหัสผ่านแล้ว', APP.ORG,
+      '<p>เรียน คุณ' + escapeHtml_(user.name) + '</p>' +
+      '<p>รหัสผ่านบัญชีเจ้าหน้าที่ของท่านถูกเปลี่ยนเมื่อ ' + escapeHtml_(formatThaiDate_(nowIso_(), true)) + '</p>' +
+      '<p>หากท่านไม่ได้เป็นผู้เปลี่ยน กรุณากด "ลืมรหัสผ่าน" เพื่อตั้งรหัสใหม่ทันที และแจ้งผู้ดูแลระบบ</p>', '', ''));
+}
+
 /** อีเมลยืนยันการรับคำขอ พร้อมเลขที่งานและลิงก์ติดตาม */
 function sendConfirmationEmail_(req) {
   var trackUrl = buildTrackUrl_(req);
@@ -174,12 +213,13 @@ function sendConfirmationEmail_(req) {
       ['ไฟล์แนบ', int_(req.attachmentCount) + ' ไฟล์']
     ]) +
     '<div style="font-weight:600;margin-bottom:4px;">รายการชิ้นงานที่ขอรับบริการ</div>' +
-    deliverablesHtml_(req.jobId) +
+    deliverablesHtml_(req.jobId) + calendarHtml_(req) +
     emailNotice_(
       '<strong>ขั้นตอนถัดไป</strong><br>' +
       'เจ้าหน้าที่จะตรวจสอบความครบถ้วนของข้อมูลและจัดลำดับคิวงาน ' +
       'ท่านสามารถติดตามสถานะได้ตลอดเวลาจากลิงก์ด้านล่าง ' +
       'และจะได้รับอีเมลแจ้งเตือนทุกครั้งที่สถานะงานเปลี่ยนแปลง<br>' +
+      'หากกรอกผิดหรือโครงการเลื่อน แก้ไขหรือยกเลิกคำขอเองได้ในหน้าติดตาม ก่อนเจ้าหน้าที่เริ่มออกแบบ<br>' +
       'สิทธิ์การแก้ไขชิ้นงาน: ไม่เกิน <strong>' + int_(req.revisionLimit) + ' รอบ</strong> ต่อหนึ่งคำขอ'
     );
   return sendMail_(req.requesterEmail,
@@ -261,26 +301,64 @@ function sendStatusChangeEmail_(req, fromStatus, toStatus, detail) {
 }
 
 /** แจ้งผู้ขอเมื่อเจ้าหน้าที่ปรับข้อมูลคำขอ (เมื่อเจ้าหน้าที่เลือกให้แจ้ง) */
-function sendRequestEditedEmail_(req, changes) {
+function sendRequestEditedEmail_(req, changes, byRequester) {
   var trackUrl = buildTrackUrl_(req);
   var items = changes.map(function (c) {
     return '<li style="margin-bottom:4px;">' + escapeHtml_(c.text) + '</li>';
   }).join('');
   var body =
     '<p>เรียน คุณ' + escapeHtml_(req.requesterName) + '</p>' +
-    '<p>ฝ่ายสื่อสารองค์กรได้ปรับปรุงข้อมูลคำขอของท่านตามที่ได้ประสานงานกันไว้ ดังนี้</p>' +
+    '<p>' + (byRequester ? 'ระบบบันทึกการแก้ไขคำขอที่ท่านทำผ่านหน้าติดตามแล้ว ดังนี้'
+      : 'ฝ่ายสื่อสารองค์กรได้ปรับปรุงข้อมูลคำขอของท่านตามที่ได้ประสานงานกันไว้ ดังนี้') + '</p>' +
     '<ul style="padding-left:20px;margin:4px 0 14px 0;font-size:13px;line-height:1.7;">' + items + '</ul>' +
     emailTable_([
       ['เลขที่คำขอ', '<strong>' + escapeHtml_(req.jobId) + '</strong>'],
       ['ชื่อโครงการ', escapeHtml_(req.projectName)],
       ['กำหนดใช้งาน', escapeHtml_(formatThaiDate_(req.dueDate))]
     ]) +
-    '<p style="font-size:13px;color:' + BRAND.textLight + ';">หากข้อมูลไม่ถูกต้อง กรุณาตอบกลับอีเมลฉบับนี้</p>';
+    (changes.some(function (c) { return c.field === 'dueDate'; })
+      ? '<p style="font-size:13px;">หากเพิ่มงานนี้ลงปฏิทินไว้แล้ว กรุณาแก้วันที่ในปฏิทินด้วย</p>' + calendarHtml_(req) : '') +
+    '<p style="font-size:13px;color:' + BRAND.textLight + ';">หาก' + (byRequester ? 'ท่านไม่ได้เป็นผู้แก้ไข' : 'ข้อมูลไม่ถูกต้อง') +
+    ' กรุณาตอบกลับอีเมลฉบับนี้</p>';
   return sendMail_(req.requesterEmail, '[' + req.jobId + '] ปรับปรุงข้อมูลคำขอ',
     emailShell_('ปรับปรุงข้อมูลคำขอ', req.projectName, body, trackUrl ? 'ดูรายละเอียดงาน' : '', trackUrl));
 }
 
+/** ลิงก์เพิ่มลง Google Calendar ในอีเมล */
+function calendarHtml_(req) {
+  var links = calendarLinks_(req, firstDraftSla_(req, lastReplyMap_()[str_(req.jobId)]));
+  if (links.length === 0) return '';
+  return '<p style="font-size:13px;margin:0 0 14px 0;">เพิ่มลง Google Calendar: ' + links.map(function (l) {
+    return '<a href="' + escapeHtml_(l.url) + '" style="color:' + BRAND.primary + ';font-weight:600;">' +
+      escapeHtml_(l.label + ' ' + formatThaiDate_(l.date)) + '</a>';
+  }).join(' &middot; ') + '</p>';
+}
+
 /* --------------------------------------------------- อีเมลถึงเจ้าหน้าที่ */
+
+/** แจ้งเจ้าหน้าที่และผู้รับผิดชอบ เมื่อผู้ขอแก้ไขหรือยกเลิกคำขอเอง */
+function sendRequesterChangeToStaffEmail_(req, kind, lines) {
+  var to = staffRecipients_();
+  var contact = str_(req.assignedTo) ? assigneeContact_(req.assignedTo) : null;
+  if (contact && to.indexOf(str_(contact.email).toLowerCase()) < 0) to.push(str_(contact.email).toLowerCase());
+  if (to.length === 0) return false;
+  var cancel = kind === 'cancel';
+  var adminUrl = adminJobUrl_(req.jobId);
+  var title = cancel ? 'ผู้ขอยกเลิกคำขอ' : 'ผู้ขอแก้ไขข้อมูลคำขอ';
+  var body =
+    '<p>' + (cancel ? 'ผู้ขอยกเลิกคำขอนี้ก่อนเริ่มออกแบบ ไม่ต้องดำเนินการต่อ'
+      : 'ผู้ขอแก้ไขคำขอนี้ก่อนเริ่มออกแบบ กรุณาใช้ข้อมูลล่าสุดในระบบ') + '</p>' +
+    emailTable_([
+      ['เลขที่คำขอ', '<strong>' + escapeHtml_(req.jobId) + '</strong>'],
+      ['ชื่อโครงการ', escapeHtml_(req.projectName)],
+      ['ผู้ขอ', escapeHtml_(req.requesterName)],
+      ['กำหนดใช้งาน', escapeHtml_(formatThaiDate_(req.dueDate))]
+    ]) +
+    emailNotice_('<strong>' + (cancel ? 'เหตุผล' : 'สิ่งที่แก้ไข') + '</strong><br>' +
+      lines.map(function (x) { return nl2br_(x); }).join('<br>'));
+  return sendMail_(to, '[' + req.jobId + '] ' + title,
+    emailShell_(title, req.projectName, body, adminUrl ? 'เปิดคำขอนี้' : '', adminUrl));
+}
 
 /** แจ้งผู้ออกแบบเมื่อมีงานมอบหมายให้ (เฉพาะผู้ออกแบบที่ใส่อีเมลไว้) */
 function sendAssignedEmail_(req, designer, actor) {
@@ -294,7 +372,7 @@ function sendAssignedEmail_(req, designer, actor) {
       ['สถานะ', escapeHtml_(statusInfo_(req.status).label)],
       ['กำหนดใช้งาน', escapeHtml_(formatThaiDate_(req.dueDate))]
     ]) +
-    '<div style="font-weight:600;margin-bottom:4px;">รายการชิ้นงาน</div>' + deliverablesHtml_(req.jobId);
+    '<div style="font-weight:600;margin-bottom:4px;">รายการชิ้นงาน</div>' + deliverablesHtml_(req.jobId) + calendarHtml_(req);
   return sendMail_(designer.email, '[' + req.jobId + '] มอบหมายงานให้คุณ — ' + str_(req.projectName),
     emailShell_('มีงานมอบหมายให้คุณ', req.projectName, body, adminUrl ? 'เปิดคำขอนี้' : '', adminUrl));
 }

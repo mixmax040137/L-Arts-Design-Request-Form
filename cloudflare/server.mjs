@@ -37,6 +37,9 @@ const TICKETS_PER_HOUR = 60;
 const DELIVER_MAX_BATCHES = 20;
 /** คำขอใหม่จากที่อยู่อินเทอร์เน็ตเดียวกันต่อชั่วโมง (ทั้งคณะอาจออกเน็ตด้วยที่อยู่เดียวกัน จึงตั้งไว้กว้าง) */
 const SUBMITS_PER_IP_HOUR = 40;
+/** คำสั่งที่ส่งอีเมลได้โดยไม่ต้องเข้าสู่ระบบ: จำกัดทุกครั้งที่เรียกต่อเครือข่าย (จำกัดต่ออีเมลอยู่ใน checkMailMe_) */
+const MAIL_ME_PER_IP_HOUR = 30;
+const MAIL_ME_FNS = new Set(['apiFindRequests', 'apiForgotPassword']);
 const SPARE_MIN = 3;
 const SPARE_TARGET = 8;
 const FOLDER_STATUS_TTL = 10 * 60 * 1000;
@@ -47,7 +50,8 @@ const P = {
   GAS_URL: '__gas_url', SECRET: '__gas_secret', ORIGIN: '__origin', SCHED: '__sched', SPARE: '__spare_folders',
   LAST_OK: '__sync_ok', LAST_ERR: '__sync_err', FAILS: '__sync_fails', MAIL_ERR: '__mail_errors',
   DETACHED: '__detached', ARCHIVE_URL: '__gas_archive_url', SHEET_URL: '__gas_sheet_url', PAIRED_AT: '__paired_at',
-  GUARD: '__setup_guard', BACKUP: '__weekly_backup'
+  GUARD: '__setup_guard', BACKUP: '__weekly_backup',
+  PEER: '__peer_version'
 };
 /** ค่าที่แต่ละฝั่งเก็บของตัวเอง */
 const NO_MIRROR = new Set(['SPREADSHEET_ID', 'ARCHIVE_SPREADSHEET_ID', 'WEBAPP_URL']);
@@ -840,6 +844,9 @@ export class LartsDesign {
     if (ipKey && !this.budget(ipKey, 0, SUBMITS_PER_IP_HOUR - 1)) {
       return { ok: false, error: 'มีการยื่นคำขอจากเครือข่ายนี้จำนวนมากในหนึ่งชั่วโมง กรุณารอสักครู่แล้วลองใหม่ หรือติดต่อฝ่ายสื่อสารองค์กร' };
     }
+    if (MAIL_ME_FNS.has(fn) && ip && !this.budget('mail|' + ip, 1, MAIL_ME_PER_IP_HOUR)) {
+      return { ok: false, error: 'มีการขอจากเครือข่ายนี้จำนวนมากในหนึ่งชั่วโมง กรุณารอสักครู่แล้วลองใหม่ หรือติดต่อฝ่ายสื่อสารองค์กร' };
+    }
     const out = await this.run((app) => app.call(fn, args));
     if (ipKey && out && out.ok) this.budget(ipKey, 1, Infinity);   // นับเฉพาะที่ยื่นสำเร็จ
     return out;
@@ -957,6 +964,19 @@ export class LartsDesign {
       this.store.setPropNow(P.DETACHED, stamp());
       this.store.setPropNow(P.LAST_ERR, stamp() + ' · ' + r.error);
     }
+    if (r.ok) this.savePeer(r);
+  }
+
+  /** จำรุ่นของ Apps Script ไว้ (รุ่นก่อน 1.5.0 ไม่บอกเลข bridge ถือเป็น 1) เขียนเฉพาะเมื่อเปลี่ยน */
+  savePeer(r) {
+    const v = JSON.stringify({ version: String(r.version || ''), bridge: Number(r.bridge) || 1 });
+    if (this.store.getProp(P.PEER) !== v) this.store.setPropNow(P.PEER, v);
+  }
+
+  peer() {
+    let p = null;
+    try { p = JSON.parse(this.store.getProp(P.PEER) || 'null'); } catch (e) { p = null; }
+    return p && this.paired() && !this.detached() ? { version: p.version, outdated: p.bridge !== this.app.bridge } : null;
   }
 
   /* ---------- /setup ---------- */
@@ -1034,7 +1054,8 @@ export class LartsDesign {
       stuckMinutes: oldest ? Math.floor((Date.now() - oldest) / 60000) : 0,
       lastError: Number(s.getProp(P.FAILS) || 0) > 0 ? s.getProp(P.LAST_ERR) || '' : '',
       backupAt: b.at || '',
-      backupLate: !!b.since && Date.now() - (b.okMs || b.since) > 10 * 86400000
+      backupLate: !!b.since && Date.now() - (b.okMs || b.since) > 10 * 86400000,
+      peer: this.peer()
     };
   }
 
@@ -1074,7 +1095,8 @@ export class LartsDesign {
       errorResolved: String(s.getProp(P.LAST_OK) || '') > String(s.getProp(P.LAST_ERR) || '').slice(0, 19),
       mailErrors,
       backupAt: this.backup().at || '',
-      version: this.app.version
+      version: this.app.version,
+      peerInfo: this.peer()
     };
   }
 
@@ -1125,8 +1147,9 @@ export class LartsDesign {
       const exp = await callGas(gasUrl, { op: 'export', secret: p.secret }, 300000);
       if (!exp.ok) return { ok: false, error: 'ดึงข้อมูลจาก Apps Script ไม่สำเร็จ: ' + exp.error };
       if (!exp.main || !exp.main.Requests || !exp.main.Users) return { ok: false, error: 'ข้อมูลจาก Apps Script ไม่ครบ (ไม่พบชีต Requests หรือ Users)' };
-      if (exp.version !== this.app.version) {
-        return { ok: false, error: 'โค้ดสองฝั่งเป็นคนละรุ่น (Apps Script ' + exp.version + ' / Cloudflare ' + this.app.version + ') — อัปเดตโค้ดใน Apps Script ให้เป็นรุ่นล่าสุดแล้ว Deploy ใหม่ก่อน' };
+      // เทียบเฉพาะส่วนที่สองฝั่งใช้ร่วมกัน หน้าจอต่างรุ่นกันจับคู่ได้
+      if ((Number(exp.bridge) || 1) !== this.app.bridge) {
+        return { ok: false, error: 'ส่วนเชื่อมต่อของโค้ดสองฝั่งเป็นคนละรุ่น (Apps Script ' + exp.version + ' / Cloudflare ' + this.app.version + ') — อัปเดตโค้ดใน Apps Script ให้เป็นรุ่นล่าสุดแล้ว Deploy ใหม่ก่อน' };
       }
       this.store.wipe();
       this.folderCache.clear();
@@ -1147,6 +1170,7 @@ export class LartsDesign {
         this.store.setPropNow(P.SHEET_URL, exp.sheetUrl || '');
         if (exp.archiveUrl) this.store.setPropNow(P.ARCHIVE_URL, exp.archiveUrl);
         this.store.setPropNow(P.PAIRED_AT, stamp());
+        this.savePeer(exp);
         this.store.setPropNow(P.DETACHED, null);
         this.store.setPropNow(P.LAST_ERR, null);
         this.store.setPropNow(P.SCHED, JSON.stringify({ tick: Date.now() + 60000, daily: bangkokNow(Date.now()).hour >= 8 ? bangkokNow(Date.now()).date : '' }));

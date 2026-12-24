@@ -91,13 +91,17 @@ var App = (function () {
       : (type === 'ok' ? 'bi-check-circle-fill' : 'bi-info-circle-fill');
     var color = type === 'err' ? 'var(--danger)' : (type === 'ok' ? 'var(--success)' : 'var(--primary)');
     el.innerHTML = '<div class="d-flex gap-2"><i class="bi ' + icon + '" style="color:' + color +
-      ';margin-top:2px"></i><div>' + nl2br(message) + '</div></div>';
+      ';margin-top:2px"></i><div>' + nl2br(message) + '</div>' +
+      '<button type="button" class="toast-x" aria-label="ปิดข้อความ">&times;</button></div>';
     wrap.appendChild(el);
-    setTimeout(function () {
+    function close() {
       el.style.transition = 'opacity .3s';
       el.style.opacity = '0';
       setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 320);
-    }, type === 'err' ? 7000 : 4000);
+    }
+    el.querySelector('.toast-x').onclick = close;
+    // ข้อความยาวอยู่นานขึ้น คนอ่านช้าจะได้อ่านทัน
+    setTimeout(close, Math.max(type === 'err' ? 8000 : 5000, String(message || '').length * 90));
   }
 
   function loading(on, text) {
@@ -107,13 +111,24 @@ var App = (function () {
   }
 
   /** กล่องยืนยัน/กรอกข้อความแบบใช้ซ้ำ คืน Promise ของค่าที่กรอก */
+  /** ปุ่มเพิ่มลง Google Calendar (ลิงก์จาก calendarLinks_) */
+  function calendarHtml(links) {
+    if (!links || links.length === 0) return '';
+    return '<div class="d-flex flex-wrap gap-2 align-items-center mt-3">' +
+      '<span class="detail-label mb-0"><i class="bi bi-calendar-plus me-1"></i>เพิ่มลง Google Calendar</span>' +
+      links.map(function (l) {
+        return '<a class="btn btn-sm btn-ghost" target="_blank" rel="noopener" href="' + esc(l.url) + '">' +
+          esc(l.label) + ' ' + thaiDate(l.date) + '</a>';
+      }).join('') + '</div>';
+  }
+
   function prompt(options) {
     return new Promise(function (resolve) {
       var o = options || {};
       document.getElementById('gm-title').textContent = o.title || 'ยืนยัน';
       var body = o.html || '';
       if (o.field) {
-        body += '<label class="form-label">' + esc(o.field.label || '') +
+        body += '<label class="form-label" for="gm-input">' + esc(o.field.label || '') +
           (o.field.required ? '<span class="req">*</span>' : '') + '</label>';
         if (o.field.type === 'textarea') {
           body += '<textarea class="form-control" id="gm-input" rows="' + (o.field.rows || 3) +
@@ -144,6 +159,7 @@ var App = (function () {
       var okBtn = document.getElementById('gm-ok');
       var fresh = okBtn.cloneNode(true);
       fresh.textContent = o.okLabel || 'ยืนยัน';
+      okBtn.parentNode.querySelector('[data-bs-dismiss]').textContent = o.cancelLabel || 'ยกเลิก';
       okBtn.parentNode.replaceChild(fresh, okBtn);
 
       var modalEl = document.getElementById('genericModal');
@@ -182,15 +198,86 @@ var App = (function () {
     });
   }
 
-  function go(view) {
+  /* ------------------------------------------ ปุ่มย้อนกลับของเบราว์เซอร์
+     ทุกหน้าและทุกขั้นของแบบฟอร์มมีรายการในประวัติ { v: หน้า, s: ขั้น, p: ขั้นก่อนหน้าในฟอร์ม }
+     กดย้อนกลับจึงถอยทีละขั้น ไม่ออกจากระบบ และรีเฟรชแล้วอยู่หน้าเดิม */
+  var nav = null;
+
+  function navUrl(st) {
+    // บน Apps Script หน้าเว็บอยู่ใน iframe ที่อยู่บนแถบเบราว์เซอร์เปลี่ยนไม่ได้
+    if (window.top !== window.self) return undefined;
+    if (st.v === 'home') return location.pathname;
+    // หน้าตั้งรหัสผ่านไม่ทิ้งลิงก์ลับไว้ในประวัติของเบราว์เซอร์
+    if (st.v === 'reset' || st.v === 'setup') return location.pathname + '?page=login';
+    return location.pathname + '?page=' + st.v + (st.v === 'track' ? Track.link() : '');
+  }
+
+  function record(st, mode) {
+    if (mode === 'none') return;
+    if (!nav || mode === 'replace' || (nav.v === st.v && nav.s === st.s)) {
+      mode = 'replace';
+      if (nav && nav.v === st.v) st.p = nav.p;
+    } else if (nav.v === 'form' && st.v === 'form') {
+      st.p = nav.s;
+    }
+    nav = st;
+    try {
+      history[mode === 'replace' ? 'replaceState' : 'pushState'](st, '', navUrl(st));
+    } catch (e) { /* เบราว์เซอร์ไม่อนุญาต ระบบยังใช้งานได้ตามปกติ */ }
+  }
+
+  /** แบบฟอร์มเปลี่ยนขั้น */
+  function recordStep(n) { if (currentView === 'form') record({ v: 'form', s: n }); }
+
+  /** ย้อนขั้นของแบบฟอร์ม: ถ้ารายการก่อนหน้าคือขั้นนั้นพอดี ใช้ประวัติของเบราว์เซอร์ จะได้ไม่มีรายการซ้ำ */
+  function backStep(n) {
+    if (nav && nav.v === 'form' && nav.p === n && history.state && history.state.v === 'form') {
+      history.back();
+      return true;
+    }
+    return false;
+  }
+
+  /** ปรับที่อยู่ให้ตรงกับงานที่เปิดอยู่ (หน้าติดตาม) */
+  function syncUrl() { if (nav && nav.v === currentView) record({ v: nav.v, s: nav.s }, 'replace'); }
+
+  function onPop(e) {
+    var st = e.state;
+    if (!st || !st.v) return;
+    var modalEl = document.querySelector('.modal.show');
+    if (modalEl || document.getElementById('loading').classList.contains('on')) {
+      // มีหน้าต่างเปิดอยู่: ปุ่มย้อนกลับแปลว่าปิดหน้าต่าง ไม่ใช่เปลี่ยนหน้า (กำลังส่งข้อมูลอยู่ให้อยู่หน้าเดิม)
+      if (modalEl) bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+      try { history.pushState(nav, '', navUrl(nav)); } catch (err) { /* ไม่บังคับ */ }
+      return;
+    }
+    nav = st;
+    if (st.v === 'form') {
+      if (Form.isFinished()) { go('home', 'replace'); return; } // ส่งคำขอไปแล้ว ไม่พากลับไปขั้นที่กรอกเสร็จ
+      go('form', 'none');
+      Form.goStep(st.s || 1);
+      return;
+    }
+    go(st.v === 'reset' || st.v === 'setup' ? 'login' : st.v, 'none');
+  }
+
+  function scrollTop() {
+    var calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    window.scrollTo({ top: 0, behavior: calm ? 'auto' : 'smooth' });
+  }
+
+  /** เปลี่ยนหน้า mode: ไม่ระบุ = เพิ่มในประวัติ, 'replace' = แทนรายการเดิม, 'none' = ไม่แตะประวัติ */
+  function go(view, mode) {
     if (view === 'admin' && !Admin.isLoggedIn()) view = 'login';
+    if (view === 'form' && Form.isFinished()) Form.reset(false); // กลับมายื่นใหม่ ไม่ค้างหน้าผลลัพธ์ของใบก่อน
     var sections = document.querySelectorAll('.view');
     for (var i = 0; i < sections.length; i++) sections[i].classList.remove('active');
     var target = document.getElementById('view-' + view);
     if (!target) { target = document.getElementById('view-home'); view = 'home'; }
     target.classList.add('active');
     currentView = view;
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    record({ v: view, s: view === 'form' ? Form.getStep() : 0 }, mode);
+    scrollTop();
 
     var actionBtn = document.getElementById('btn-topbar-action');
     if (view === 'form') {
@@ -216,25 +303,21 @@ var App = (function () {
 
   function renderFlowSteps() {
     var steps = [
-      { i: 'bi-file-earmark-text', t: 'ยื่นคำขอ', d: 'กรอกแบบฟอร์มเดียวให้ครบ พร้อมแนบไฟล์ประกอบ' },
-      { i: 'bi-envelope-check', t: 'ระบบตอบกลับอัตโนมัติ', d: 'ออกเลขที่งานและส่งอีเมลยืนยันทันที' },
-      { i: 'bi-cpu', t: 'สรุป Design Brief', d: 'AI สรุปโจทย์งานและระบุข้อมูลที่ยังขาด' },
-      { i: 'bi-list-check', t: 'เข้าคิวกลาง', d: 'จัดลำดับความสำคัญและกำหนดระยะเวลาที่ตรวจสอบได้' },
-      { i: 'bi-brush', t: 'ออกแบบร่าง', d: 'ดำเนินงานตาม Design Brief และอัตลักษณ์องค์กร' },
-      { i: 'bi-chat-square-text', t: 'ตรวจร่างออนไลน์', d: 'แจ้งจุดแก้ไขผ่านระบบ นับรอบแก้ไขอัตโนมัติ' },
-      { i: 'bi-folder-check', t: 'ส่งมอบไฟล์', d: 'ไฟล์ฉบับสมบูรณ์พร้อมชื่อไฟล์มาตรฐาน' },
-      { i: 'bi-bell', t: 'อัปเดตสถานะอัตโนมัติ', d: 'แจ้งเตือนทุกครั้งที่สถานะเปลี่ยน' },
-      { i: 'bi-graph-up', t: 'สรุปผลการให้บริการ', d: 'แดชบอร์ดสรุปจำนวนงานและระยะเวลาเฉลี่ย' }
+      { i: 'bi-file-earmark-text', t: 'ยื่นคำขอ', d: 'กรอกแบบฟอร์มเดียว แนบไฟล์ แล้วรับเลขที่คำขอทางอีเมลทันที' },
+      { i: 'bi-list-check', t: 'เข้าคิวงาน', d: 'เจ้าหน้าที่ตรวจข้อมูลและจัดคิว หากข้อมูลไม่ครบจะแจ้งทางอีเมล' },
+      { i: 'bi-brush', t: 'ออกแบบร่าง', d: 'ได้ร่างแรกภายใน ' + esc(cfg.settings.slaFirstDraftDays) + ' วันทำการหลังข้อมูลครบ' },
+      { i: 'bi-chat-square-text', t: 'ตรวจร่าง', d: 'อนุมัติหรือแจ้งจุดแก้ไขผ่านระบบ ไม่เกิน ' + esc(cfg.settings.revisionLimit) + ' รอบ' },
+      { i: 'bi-folder-check', t: 'รับไฟล์', d: 'ดาวน์โหลดไฟล์ฉบับสมบูรณ์จากหน้าติดตามงาน' }
     ];
     var html = steps.map(function (s, idx) {
-      return '<div class="col-6 col-md-4">' +
-        '<div class="d-flex gap-3 h-100 p-3" style="background:#fff;border:1px solid var(--border);border-radius:14px">' +
+      return '<div class="col-12 col-md-6 col-lg">' +
+        '<div class="d-flex flex-lg-column gap-3 h-100 p-3" style="background:#fff;border:1px solid var(--border);border-radius:14px">' +
           '<div style="width:38px;height:38px;flex:0 0 38px;border-radius:11px;background:var(--primary-soft);' +
           'color:var(--primary);display:flex;align-items:center;justify-content:center">' +
             '<i class="bi ' + s.i + '"></i></div>' +
-          '<div><div style="font-size:.72rem;color:var(--text-light)">ขั้นตอนที่ ' + (idx + 1) + '</div>' +
+          '<div><div style="font-size:.82rem;color:var(--text-light)">ขั้นตอนที่ ' + (idx + 1) + '</div>' +
           '<div style="font-weight:500;font-size:.9rem">' + esc(s.t) + '</div>' +
-          '<div style="font-size:.78rem;color:var(--text-light);line-height:1.55">' + esc(s.d) + '</div></div>' +
+          '<div style="font-size:.84rem;color:var(--text-light);line-height:1.55">' + s.d + '</div></div>' +
         '</div></div>';
     }).join('');
     document.getElementById('flow-steps').innerHTML = html;
@@ -247,6 +330,7 @@ var App = (function () {
       '<li>เก็บชื่อ อีเมล หน่วยงาน และเบอร์โทรหรือไอดีไลน์ถ้าท่านกรอก เพื่อติดต่อเรื่องงานนี้ ส่งอีเมลแจ้งสถานะ และจัดทำรายงานผลการให้บริการ</li>' +
       '<li>ผู้ที่เห็นข้อมูลติดต่อคือเจ้าหน้าที่ฝ่ายสื่อสารองค์กรและผู้ดูแลระบบ คิวงานสาธารณะแสดงเฉพาะชื่อโครงการ กำหนดใช้งาน สถานะ และผู้ออกแบบ</li>' +
       '<li>ข้อมูลเก็บบนบริการของ Google และ Cloudflare รายละเอียดงานอาจใช้ AI (Claude) ช่วยสรุป โดยระบบไม่ส่งชื่อ อีเมล เบอร์โทร และไอดีไลน์ในช่องติดต่อไปด้วย</li>' +
+      '<li>ข้อมูลที่กรอกค้างไว้และข้อมูลผู้ประสานงานจำไว้ในเบราว์เซอร์เครื่องนี้เท่านั้น แบบร่างลบเองใน 7 วันหรือเมื่อส่งคำขอสำเร็จ หากใช้เครื่องร่วมกับผู้อื่น กด "ล้างและเริ่มใหม่" ก่อนออก</li>' +
       '<li>ขอดู แก้ไข หรือลบข้อมูลของท่านได้ที่ <a href="mailto:' + mail + '">' + mail + '</a></li></ul>' +
       '<a href="https://tu.ac.th/pdpa/" target="_blank" rel="noopener">นโยบายคุ้มครองข้อมูลส่วนบุคคลของมหาวิทยาลัยธรรมศาสตร์</a>';
   }
@@ -277,7 +361,22 @@ var App = (function () {
     });
   }
 
+  function setupKeyboard() {
+    document.documentElement.lang = 'th';
+    // การ์ดและแท็บที่ไม่ใช่ปุ่มจริง: กด Enter หรือ Space ได้เหมือนปุ่ม
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      var t = e.target;
+      if (t.getAttribute && t.getAttribute('role') === 'button' && t.tagName !== 'BUTTON' && t.tagName !== 'A') {
+        e.preventDefault();
+        t.click();
+      }
+    });
+    window.addEventListener('popstate', onPop);
+  }
+
   function init() {
+    setupKeyboard();
     if (BOOT && BOOT.installError) {
       toast('ติดตั้งระบบอัตโนมัติไม่สำเร็จ: ' + BOOT.installError, 'err');
     }
@@ -308,6 +407,10 @@ var App = (function () {
 
       var startPage = (BOOT && BOOT.page) ? BOOT.page : 'home';
       if (startPage === 'setup') startPage = 'home';
+      if (startPage === 'reset') {
+        Reset.start(BOOT.trackToken);
+        return;
+      }
       if (startPage === 'track' && BOOT.jobId) {
         go('track');
         Track.openFromLink(BOOT.jobId, BOOT.trackToken);
@@ -344,13 +447,15 @@ var App = (function () {
   function applySettings(settings) {
     if (!cfg || !settings) return;
     cfg.settings = settings;
+    renderFlowSteps();
     renderTerms();
     renderPrivacy();
     Form.applySettings(settings);
   }
 
   return {
-    init: init, api: api, go: go, toast: toast, loading: loading, prompt: prompt,
+    init: init, api: api, go: go, scrollTop: scrollTop,
+    recordStep: recordStep, backStep: backStep, syncUrl: syncUrl, toast: toast, loading: loading, prompt: prompt, calendarHtml: calendarHtml,
     toggleCi: toggleCi, esc: esc, nl2br: nl2br, thaiDate: thaiDate, shortDate: shortDate, todayStr: todayStr,
     daysUntil: daysUntil, bytes: bytes, showGuide: showGuide, applySettings: applySettings,
     setDesigners: setDesigners,
@@ -404,6 +509,61 @@ var Setup = (function () {
   }
 
   return { start: start, submit: submit };
+})();
+
+/* =========================================================================
+   Reset — ลืมรหัสผ่านเจ้าหน้าที่ ขอลิงก์ทางอีเมล แล้วตั้งรหัสใหม่
+   ========================================================================= */
+var Reset = (function () {
+  var token = '';
+
+  function ask() {
+    App.prompt({
+      title: 'ลืมรหัสผ่าน', okLabel: 'ส่งลิงก์ไปที่อีเมล',
+      field: { label: 'อีเมลบัญชีเจ้าหน้าที่', type: 'email', required: true, maxlength: 254,
+        value: document.getElementById('l-email').value.trim(),
+        hint: 'ระบบจะส่งลิงก์ตั้งรหัสผ่านใหม่ ใช้ได้ครั้งเดียวภายใน 30 นาที' }
+    }).then(function (email) {
+      if (!email) return;
+      App.loading(true, 'กำลังส่งลิงก์...');
+      App.api('apiForgotPassword', [email]).then(function () {
+        App.loading(false);
+        App.toast('ถ้าอีเมลนี้มีบัญชีเจ้าหน้าที่ จะได้รับลิงก์ภายในไม่กี่นาที หากไม่พบให้ดูในโฟลเดอร์สแปม', 'ok');
+      }).catch(function (err) {
+        App.loading(false);
+        App.toast(err.message, 'err');
+      });
+    });
+  }
+
+  function start(t) {
+    token = t || '';
+    if (!token) { App.go('login'); return; }
+    App.go('reset');
+    document.getElementById('rp-1').focus();
+  }
+
+  function submit() {
+    var a = document.getElementById('rp-1').value;
+    if (a.length < 8) { App.toast('รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร', 'err'); return; }
+    if (a !== document.getElementById('rp-2').value) { App.toast('รหัสผ่านทั้งสองช่องไม่ตรงกัน', 'err'); return; }
+    App.loading(true, 'กำลังบันทึกรหัสผ่านใหม่...');
+    App.api('apiResetPassword', [token, a]).then(function (res) {
+      App.loading(false);
+      token = '';
+      document.getElementById('rp-1').value = '';
+      document.getElementById('rp-2').value = '';
+      document.getElementById('l-email').value = res.email;
+      App.toast('ตั้งรหัสผ่านใหม่เรียบร้อย กรุณาเข้าสู่ระบบด้วยรหัสใหม่', 'ok');
+      App.go('login', 'replace');
+      document.getElementById('l-password').focus();
+    }).catch(function (err) {
+      App.loading(false);
+      App.toast(err.message, 'err');
+    });
+  }
+
+  return { ask: ask, start: start, submit: submit };
 })();
 
 /* =========================================================================
@@ -473,7 +633,7 @@ var Library = (function () {
                 App.esc(r.title) + '</div>' +
               '<div class="row-sub">' + (r.kind === 'link' ? 'ลิงก์ภายนอก'
                 : App.esc(r.ext) + (r.sizeLabel ? ' &middot; ' + App.esc(r.sizeLabel) : '')) + '</div></div></div>' +
-            (r.description ? '<div style="font-size:.83rem;color:var(--text-light)" class="mb-3">' +
+            (r.description ? '<div style="font-size:.88rem;color:var(--text-light)" class="mb-3">' +
               App.nl2br(r.description) + '</div>' : '') +
             '<div class="d-flex gap-2 mt-auto">' +
               '<a class="btn btn-sm btn-brand flex-fill justify-content-center" target="_blank" rel="noopener" href="' +

@@ -31,7 +31,7 @@ function doGet(e) {
   if (page === 'failover') return bridgeFailoverPage_();
   if (isBackupMode_()) return bridgeRedirectPage_(params);
 
-  var allowedPages = ['home', 'form', 'track', 'login', 'admin', 'setup', 'resources'];
+  var allowedPages = ['home', 'form', 'track', 'login', 'admin', 'setup', 'resources', 'reset'];
   if (allowedPages.indexOf(page) < 0) page = 'home';
 
   // ติดตั้งระบบให้อัตโนมัติเมื่อเปิดเว็บแอปครั้งแรก
@@ -227,6 +227,31 @@ function apiTrack(jobId, email, token) {
   });
 }
 
+/** ผู้ขอจำเลขที่คำขอไม่ได้: ส่งรายการพร้อมลิงก์ไปที่อีเมลนั้น (ไม่แสดงบนหน้าเว็บ) */
+function apiFindRequests(email) {
+  return respond_(function () { return mailMyRequests_(email); });
+}
+
+/** รายละเอียดงานเดิมสำหรับยื่นคำขอใหม่ */
+function apiCopyRequest(jobId, email, token) {
+  return respond_(function () { return copyRequest_(jobId, email, token); });
+}
+
+/** ข้อมูลสำหรับเปิดฟอร์มแก้ไขคำขอของผู้ขอ */
+function apiOwnRequestForm(jobId, email, token) {
+  return respond_(function () { return ownRequestForm_(jobId, email, token); });
+}
+
+/** ผู้ขอแก้ไขคำขอเองก่อนเริ่มออกแบบ */
+function apiEditOwnRequest(jobId, email, token, payload) {
+  return respond_(function () { return editOwnRequest_(jobId, email, token, payload); });
+}
+
+/** ผู้ขอยกเลิกคำขอเองก่อนเริ่มออกแบบ */
+function apiCancelOwnRequest(jobId, email, token, reason) {
+  return respond_(function () { return cancelOwnRequest_(jobId, email, token, reason); });
+}
+
 /** ผู้ขอรับบริการส่งคำขอแก้ไข */
 function apiRequestRevision(jobId, email, token, comment) {
   return respond_(function () {
@@ -254,6 +279,16 @@ function apiLogin(email, password) {
   return respond_(function () {
     return login_(email, password);
   });
+}
+
+/** ลืมรหัสผ่าน: ส่งลิงก์ตั้งรหัสใหม่ไปที่อีเมลของบัญชี */
+function apiForgotPassword(email) {
+  return respond_(function () { return forgotPassword_(email); });
+}
+
+/** ตั้งรหัสผ่านใหม่จากลิงก์ในอีเมล */
+function apiResetPassword(resetToken, newPassword) {
+  return respond_(function () { return resetPassword_(resetToken, newPassword); });
 }
 
 function apiVerifySession(token) {
@@ -375,6 +410,7 @@ function adminJobView_(jobId) {
     },
     row: archived ? null : listRowView_(r, lastReply),
     edit: archived ? null : requestToPayload_(r, full.deliverables),
+    calendar: archived ? [] : calendarLinks_(r, sla),
     replies: full.replies.map(replyView_),
     feedback: feedbackView_(full.feedback, full.feedbackItems),
     deliverables: full.deliverables.map(function (d) {
@@ -645,7 +681,7 @@ function apiAdminExport(token, filter) {
 }
 
 /** ข้อมูลดิบของสุขภาพระบบ บน Cloudflare ถูกแทนด้วย overrides.js (Apps Script เป็นระบบหลักเองจึงไม่มีคิวสำรอง) */
-function healthData_() { return { mailErrors: [], pending: 0, stuckMinutes: 0, lastError: '', backupAt: '', backupLate: false }; }
+function healthData_() { return { mailErrors: [], pending: 0, stuckMinutes: 0, lastError: '', backupAt: '', backupLate: false, peer: null }; }
 function clearMailErrors_() {}
 
 /** สิ่งที่เจ้าหน้าที่ควรรู้: อีเมลส่งไม่ถึง สำรองค้าง สำเนารายสัปดาห์ขาด และยังไม่ใส่วันหยุดปีหน้า */
@@ -662,6 +698,11 @@ function apiAdminHealth(token) {
     if (h.backupLate) {
       warnings.push({ key: 'backup', title: 'ไม่ได้ทำสำเนารายสัปดาห์เกิน 10 วัน',
         detail: 'สำเนาล่าสุด ' + (h.backupAt || 'ยังไม่มี') + ' ให้ผู้ดูแลระบบตรวจว่า Apps Script เป็นรุ่นล่าสุด' });
+    }
+    if (h.peer && h.peer.outdated) {
+      warnings.push({ key: 'peer', title: 'Apps Script (ระบบสำรอง) ต้องอัปเดต' + (h.peer.version ? ' ตอนนี้เป็นรุ่น ' + h.peer.version : ''),
+        detail: 'ระบบหลักยังใช้งานได้ตามปกติ แต่จะจับคู่ใหม่ไม่ได้ ให้ผู้ดูแลระบบวาง Code.gs รุ่น ' + APP.VERSION +
+          ' ใน Apps Script แล้วเลือก Deploy → Manage deployments → New version (แถบนี้หายเองภายในราว 10 นาที)' });
     }
     // เริ่มเตือนตั้งแต่เดือนพฤศจิกายน เพราะงานปลายปีนับวันทำการข้ามปี
     var now = new Date();

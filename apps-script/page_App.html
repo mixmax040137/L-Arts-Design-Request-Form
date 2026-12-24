@@ -9,7 +9,7 @@
 <div class="topbar">
   <div class="container py-2">
     <div class="d-flex align-items-center justify-content-between gap-2">
-      <div class="brand" role="button" onclick="App.go('home')">
+      <div class="brand" role="button" tabindex="0" aria-label="กลับหน้าแรก" onclick="App.go('home')">
         <div class="logo"><i class="bi bi-palette2"></i></div>
         <div>
           ระบบขอรับบริการออกแบบสื่อประชาสัมพันธ์
@@ -24,7 +24,7 @@
           <i class="bi bi-plus-circle me-1"></i>ยื่นคำขอ
         </button>
         <div class="dropdown" id="user-menu" style="display:none">
-          <button class="btn btn-sm btn-ghost dropdown-toggle" data-bs-toggle="dropdown">
+          <button class="btn btn-sm btn-ghost dropdown-toggle" data-bs-toggle="dropdown" aria-label="เมนูบัญชีเจ้าหน้าที่">
             <i class="bi bi-person-circle"></i><span id="user-name" class="d-none d-sm-inline ms-1">เจ้าหน้าที่</span>
           </button>
           <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0" style="border-radius:14px">
@@ -47,59 +47,59 @@
   <!-- ============================================================ หน้าแรก -->
   <section id="view-home" class="view">
     <div class="hero mb-4 mb-md-5">
-      <div class="hero-badge"><i class="bi bi-stars me-1"></i>New Workflow</div>
+      <div class="hero-badge"><i class="bi bi-people me-1"></i>บริการสำหรับหน่วยงานในคณะศิลปศาสตร์</div>
       <h1>ขอรับบริการออกแบบสื่อประชาสัมพันธ์</h1>
       <p>ช่องทางเดียวสำหรับหน่วยงานภายในคณะศิลปศาสตร์ ยื่นคำขอครั้งเดียว ได้เลขที่งาน ติดตามสถานะได้เอง</p>
     </div>
 
     <div class="row g-4 mb-5">
       <div class="col-12 col-md-6 col-lg-3">
-        <div class="action-card c-primary" onclick="App.go('form')">
+        <div class="action-card c-primary" role="button" tabindex="0" onclick="App.go('form')">
           <div>
             <div class="action-icon"><i class="bi bi-file-earmark-text"></i></div>
             <h4>ยื่นคำขอออกแบบ</h4>
-            <p>กรอกแบบฟอร์มเดียวให้ครบถ้วน พร้อมแนบไฟล์ประกอบ ระบบออกเลขที่งานและส่งอีเมลยืนยันทันที</p>
+            <p><span class="d-sm-none">กรอกแบบฟอร์มเดียว ได้เลขที่คำขอทันที</span><span class="d-none d-sm-inline">กรอกแบบฟอร์มเดียวให้ครบถ้วน พร้อมแนบไฟล์ประกอบ ระบบออกเลขที่งานและส่งอีเมลยืนยันทันที</span></p>
           </div>
           <div class="action-link"><span>เริ่มยื่นคำขอ</span><i class="bi bi-arrow-right"></i></div>
         </div>
       </div>
       <div class="col-12 col-md-6 col-lg-3">
-        <div class="action-card c-info" onclick="App.go('track')">
+        <div class="action-card c-info" role="button" tabindex="0" onclick="App.go('track')">
           <div>
             <div class="action-icon"><i class="bi bi-compass"></i></div>
             <h4>ติดตามสถานะงาน</h4>
-            <p>ตรวจสอบความคืบหน้าด้วยเลขที่คำขอและอีเมลที่ใช้ยื่น พร้อมแจ้งจุดแก้ไขบนร่างชิ้นงานได้เอง</p>
+            <p><span class="d-sm-none">ดูความคืบหน้า ตรวจร่าง และรับไฟล์</span><span class="d-none d-sm-inline">ตรวจสอบความคืบหน้าด้วยเลขที่คำขอและอีเมลที่ใช้ยื่น พร้อมแจ้งจุดแก้ไขบนร่างชิ้นงานได้เอง</span></p>
           </div>
           <div class="action-link"><span>ติดตามใบคำขอ</span><i class="bi bi-arrow-right"></i></div>
         </div>
       </div>
       <div class="col-12 col-md-6 col-lg-3">
-        <div class="action-card c-success" onclick="App.showGuide()">
+        <div class="action-card c-success" role="button" tabindex="0" onclick="App.showGuide()">
           <div>
             <div class="action-icon"><i class="bi bi-journal-bookmark"></i></div>
             <h4>ขั้นตอนและเงื่อนไข</h4>
-            <p>ดูขั้นตอนการให้บริการ ระยะเวลาดำเนินงาน จำนวนรอบการแก้ไข และข้อมูลที่ต้องเตรียมก่อนยื่นคำขอ</p>
+            <p><span class="d-sm-none">ระยะเวลา รอบแก้ไข และข้อมูลที่ต้องเตรียม</span><span class="d-none d-sm-inline">ดูขั้นตอนการให้บริการ ระยะเวลาดำเนินงาน จำนวนรอบการแก้ไข และข้อมูลที่ต้องเตรียมก่อนยื่นคำขอ</span></p>
           </div>
           <div class="action-link"><span>อ่านรายละเอียด</span><i class="bi bi-arrow-right"></i></div>
         </div>
       </div>
       <div class="col-12 col-md-6 col-lg-3">
-        <div class="action-card c-warning" onclick="App.go('login')">
+        <div class="action-card c-warning" role="button" tabindex="0" onclick="App.go('login')">
           <div>
             <div class="action-icon"><i class="bi bi-shield-lock"></i></div>
             <h4>สำหรับเจ้าหน้าที่</h4>
-            <p>เข้าสู่ระบบเพื่อจัดการคิวงาน ดู Design Brief ที่ AI สรุปให้ อัปเดตสถานะ และดูแดชบอร์ดสรุปผล</p>
+            <p><span class="d-sm-none">เข้าสู่ระบบเพื่อจัดการคิวงาน</span><span class="d-none d-sm-inline">เข้าสู่ระบบเพื่อจัดการคิวงาน ดู Design Brief ที่ AI สรุปให้ อัปเดตสถานะ และดูแดชบอร์ดสรุปผล</span></p>
           </div>
           <div class="action-link"><span>เข้าสู่ระบบ</span><i class="bi bi-arrow-right"></i></div>
         </div>
       </div>
     </div>
 
-    <div class="ci-strip mb-5 needs-ci" role="button" onclick="App.go('resources')">
+    <div class="ci-strip mb-5 needs-ci" role="button" tabindex="0" onclick="App.go('resources')">
       <div class="ci-strip-icon"><i class="bi bi-palette"></i></div>
       <div class="flex-grow-1">
         <div class="fw-semibold">คลังไฟล์ CI ดาวน์โหลดได้เอง</div>
-        <div style="font-size:.85rem;color:var(--text-light)">
+        <div style="font-size:.88rem;color:var(--text-light)">
           โลโก้ เทมเพลตโปสเตอร์ เทมเพลตสไลด์ และคู่มืออัตลักษณ์คณะ งานเล็ก ๆ ทำเองได้ทันทีโดยไม่ต้องรอคิว
         </div>
       </div>
@@ -133,14 +133,19 @@
   <!-- ====================================================== แบบฟอร์มคำขอ -->
   <section id="view-form" class="view">
     <div class="card-soft overflow-hidden mx-auto" style="max-width:880px">
-      <div style="background:linear-gradient(135deg,#e65c00 0%,#fbbf24 100%);color:#fff;padding:2.4rem 2rem;text-align:center">
+      <div style="background:var(--hero);color:#fff;padding:2.4rem 2rem;text-align:center">
         <h2 class="mb-2" style="font-weight:700">แบบฟอร์มขอรับบริการออกแบบ</h2>
-        <p class="mb-0" style="color:#fff6e6;font-weight:300">ฝ่ายสื่อสารองค์กร คณะศิลปศาสตร์ มหาวิทยาลัยธรรมศาสตร์</p>
+        <p class="mb-0" style="color:#fff6e6;font-weight:400">ฝ่ายสื่อสารองค์กร คณะศิลปศาสตร์ มหาวิทยาลัยธรรมศาสตร์</p>
       </div>
       <div class="p-4 p-md-5">
         <div id="form-closed" class="alert alert-warning d-none" style="border-radius:14px"></div>
 
         <div id="form-body">
+          <div id="f-draft" class="notice-soft mb-4 d-none" role="status">
+            <i class="bi bi-clock-history me-1"></i><span id="f-draft-text"></span>
+            <button type="button" class="btn btn-link btn-sm p-0 ms-1 align-baseline"
+              onclick="Form.discardDraft()">ล้างและเริ่มใหม่</button>
+          </div>
           <div class="wizard-steps">
             <div class="wstep active" data-step="1"><div class="dot">1</div><div class="txt">ข้อมูลผู้ขอ</div></div>
             <div class="wstep" data-step="2"><div class="dot">2</div><div class="txt">รายละเอียดงาน</div></div>
@@ -165,28 +170,28 @@
             </div>
             <div class="row g-3">
               <div class="col-md-6">
-                <label class="form-label">ชื่อ-นามสกุล ผู้ประสานงาน<span class="req">*</span></label>
-                <input type="text" class="form-control" id="f-name" maxlength="150" placeholder="เช่น สมชาย ใจดี">
+                <label class="form-label" for="f-name">ชื่อ-นามสกุล ผู้ประสานงาน<span class="req">*</span></label>
+                <input type="text" class="form-control" id="f-name" autocomplete="name" maxlength="150" placeholder="เช่น สมชาย ใจดี">
               </div>
               <div class="col-md-6">
-                <label class="form-label">อีเมลติดต่อ<span class="req">*</span></label>
-                <input type="email" class="form-control" id="f-email" maxlength="254" placeholder="user@arts.tu.ac.th">
+                <label class="form-label" for="f-email">อีเมลติดต่อ<span class="req">*</span></label>
+                <input type="email" class="form-control" id="f-email" autocomplete="email" maxlength="254" placeholder="user@arts.tu.ac.th">
                 <div class="form-text">ระบบจะส่งเลขที่คำขอและแจ้งเตือนทุกสถานะไปที่อีเมลนี้</div>
               </div>
               <div class="col-md-6">
-                <label class="form-label">เบอร์โทรศัพท์ <span class="text-secondary fw-normal">(ถ้ามี)</span></label>
-                <input type="tel" class="form-control" id="f-phone" maxlength="20" placeholder="0812345678">
+                <label class="form-label" for="f-phone">เบอร์โทรศัพท์ <span class="text-secondary fw-normal">(ถ้ามี)</span></label>
+                <input type="tel" class="form-control" id="f-phone" autocomplete="tel" maxlength="20" placeholder="0812345678">
               </div>
               <div class="col-md-6">
-                <label class="form-label">ไอดีไลน์ (ถ้ามี)</label>
+                <label class="form-label" for="f-line">ไอดีไลน์ (ถ้ามี)</label>
                 <input type="text" class="form-control" id="f-line" maxlength="80" placeholder="สำหรับติดต่อเร่งด่วน">
               </div>
               <div class="col-md-6">
-                <label class="form-label">หน่วยงาน / สาขาวิชา<span class="req">*</span></label>
+                <label class="form-label" for="f-dept">หน่วยงาน / สาขาวิชา<span class="req">*</span></label>
                 <select class="form-select" id="f-dept" onchange="Form.onDeptChange()"></select>
               </div>
               <div class="col-md-6" id="f-dept-other-wrap" style="display:none">
-                <label class="form-label">ระบุชื่อหน่วยงาน<span class="req">*</span></label>
+                <label class="form-label" for="f-dept-other">ระบุชื่อหน่วยงาน<span class="req">*</span></label>
                 <input type="text" class="form-control" id="f-dept-other" maxlength="150">
               </div>
             </div>
@@ -204,69 +209,70 @@
           <div class="fstep d-none" data-step="2">
             <div class="row g-3">
               <div class="col-12">
-                <label class="form-label">ชื่อโครงการ / กิจกรรม<span class="req">*</span></label>
+                <label class="form-label" for="f-project">ชื่อโครงการ / กิจกรรม<span class="req">*</span></label>
                 <input type="text" class="form-control" id="f-project" maxlength="250"
                   placeholder="เช่น โครงการอบรมเชิงปฏิบัติการการเขียนบทความวิชาการ">
               </div>
               <div class="col-md-6">
-                <label class="form-label">วันที่จัดกิจกรรม</label>
+                <label class="form-label" for="f-event-date">วันที่จัดกิจกรรม</label>
                 <input type="date" class="form-control" id="f-event-date">
               </div>
               <div class="col-md-6">
-                <label class="form-label">วันที่ต้องการใช้งานชิ้นงาน<span class="req">*</span></label>
+                <label class="form-label" for="f-due-date">วันที่ต้องการใช้งานชิ้นงาน<span class="req">*</span></label>
                 <input type="date" class="form-control" id="f-due-date" onchange="Form.onDueChange()">
-                <div class="form-text" id="f-due-hint"></div>
+                <div class="form-text" id="f-due-hint" aria-live="polite"></div>
               </div>
               <div class="col-12 d-none" id="f-rush-wrap">
-                <label class="form-label">เหตุผลความจำเป็นเร่งด่วน<span class="req">*</span></label>
+                <label class="form-label" for="f-rush">เหตุผลความจำเป็นเร่งด่วน<span class="req">*</span></label>
                 <textarea class="form-control" id="f-rush" rows="2" maxlength="500"
                   placeholder="ระบุเหตุผลที่ต้องใช้งานเร็วกว่าระยะเวลามาตรฐาน"></textarea>
               </div>
               <div class="col-12">
-                <label class="form-label">วัตถุประสงค์ของชิ้นงาน<span class="req">*</span></label>
+                <label class="form-label" for="f-objective">วัตถุประสงค์ของชิ้นงาน<span class="req">*</span></label>
                 <textarea class="form-control" id="f-objective" rows="3" maxlength="1500"
                   placeholder="ต้องการสื่อสารเรื่องอะไร เพื่อให้ผู้รับสารทำอะไรต่อ เช่น ประชาสัมพันธ์ให้นักศึกษาสมัครเข้าร่วมโครงการ"></textarea>
               </div>
               <div class="col-md-6">
-                <label class="form-label">กลุ่มเป้าหมาย<span class="req">*</span></label>
+                <label class="form-label" for="f-audience">กลุ่มเป้าหมาย<span class="req">*</span></label>
                 <input type="text" class="form-control" id="f-audience" maxlength="500"
                   placeholder="เช่น นักศึกษาระดับปริญญาตรี ชั้นปีที่ 1-2">
               </div>
               <div class="col-md-6">
-                <label class="form-label">ข้อความหลักที่ต้องการสื่อ<span class="req">*</span></label>
+                <label class="form-label" for="f-keymsg">ข้อความหลักที่ต้องการสื่อ<span class="req">*</span></label>
                 <input type="text" class="form-control" id="f-keymsg" maxlength="1500"
                   placeholder="ประโยคสำคัญที่สุดที่ต้องเห็นก่อน">
               </div>
               <div class="col-12">
-                <label class="form-label">ข้อความบังคับที่ต้องปรากฏบนชิ้นงาน</label>
-                <textarea class="form-control" id="f-mandatory" rows="4" maxlength="3000"
-                  placeholder="พิมพ์บรรทัดละ 1 รายการ เช่น&#10;วันที่ 15 ตุลาคม 2569 เวลา 09.00-16.00 น.&#10;ห้องประชุม ชั้น 3 อาคารคณะศิลปศาสตร์&#10;ลงทะเบียนผ่าน QR Code"></textarea>
-                <div class="form-text">ระบุให้ครบถ้วนเพื่อลดการแก้ไขภายหลัง</div>
+                <div class="form-label" id="lb-channels">ช่องทางที่จะนำไปเผยแพร่<span class="req">*</span> <span class="fw-normal text-secondary">เลือกได้หลายช่องทาง</span></div>
+                <div class="chip-group" id="f-channels" role="group" aria-labelledby="lb-channels" tabindex="-1"></div>
               </div>
               <div class="col-12">
-                <label class="form-label">ช่องทางที่จะนำไปเผยแพร่<span class="req">*</span></label>
-                <div class="chip-group" id="f-channels"></div>
-              </div>
-              <div class="col-12">
-                <label class="form-label mb-2">ชิ้นงานที่ต้องการ<span class="req">*</span></label>
+                <div class="form-label mb-2">ชิ้นงานที่ต้องการ<span class="req">*</span></div>
                 <div id="f-items"></div>
                 <button type="button" class="btn btn-sm btn-ghost mt-2" onclick="Form.addItem()">
                   <i class="bi bi-plus-lg me-1"></i>เพิ่มชิ้นงาน
                 </button>
               </div>
+              <div class="col-12">
+                <label class="form-label" for="f-mandatory">ข้อความบังคับที่ต้องปรากฏบนชิ้นงาน</label>
+                <div id="f-helper"></div>
+                <textarea class="form-control" id="f-mandatory" rows="6" oninput="Form.onMandatory()" maxlength="3000"
+                  placeholder="พิมพ์บรรทัดละ 1 รายการ เช่น&#10;วันที่ 15 ตุลาคม 2569 เวลา 09.00-16.00 น.&#10;ห้องประชุม ชั้น 3 อาคารคณะศิลปศาสตร์&#10;ลงทะเบียนผ่าน QR Code"></textarea>
+                <div class="form-text">ระบุให้ครบถ้วนเพื่อลดการแก้ไขภายหลัง</div>
+              </div>
               <div class="col-12" id="f-designer-wrap">
-                <label class="form-label mb-1">ผู้ออกแบบที่ต้องการ<span class="req">*</span></label>
+                <div class="form-label mb-1">ผู้ออกแบบที่ต้องการ<span class="req">*</span></div>
                 <div class="form-text mt-0 mb-2">เลือกคนที่ถนัดงานแบบนี้ หรือเลือก "ให้ฝ่ายฯ จัดสรรให้" ถ้ายังไม่แน่ใจ ดูงานในมือของแต่ละคนได้ที่
                   <a href="#workload-panel" onclick="document.getElementById('workload-panel').scrollIntoView({behavior:'smooth'});return false">คิวงานด้านล่าง</a></div>
                 <div class="designer-pick" id="f-designers" role="radiogroup" aria-label="ผู้ออกแบบที่ต้องการ" aria-required="true"></div>
                 <div class="dp-err">กรุณาเลือกผู้ออกแบบ หรือเลือก "ให้ฝ่ายฯ จัดสรรให้"</div>
               </div>
               <div class="col-12">
-                <label class="form-label">ลิงก์ตัวอย่างอ้างอิง (ถ้ามี)</label>
+                <label class="form-label" for="f-ref">ลิงก์ตัวอย่างอ้างอิง (ถ้ามี)</label>
                 <input type="url" class="form-control" id="f-ref" maxlength="2000" placeholder="https://...">
               </div>
               <div class="col-12">
-                <label class="form-label">หมายเหตุเพิ่มเติม</label>
+                <label class="form-label" for="f-notes">หมายเหตุเพิ่มเติม</label>
                 <textarea class="form-control" id="f-notes" rows="2" maxlength="2000"></textarea>
               </div>
             </div>
@@ -274,8 +280,8 @@
 
           <!-- ขั้นตอนที่ 3 -->
           <div class="fstep d-none" data-step="3">
-            <label class="form-label">ไฟล์ประกอบ</label>
-            <div class="dropzone mb-3" id="dropzone" onclick="document.getElementById('f-files').click()">
+            <div class="form-label">ไฟล์ประกอบ</div>
+            <div class="dropzone mb-3" id="dropzone" role="button" tabindex="0" aria-describedby="file-hint" onclick="document.getElementById('f-files').click()">
               <i class="bi bi-cloud-arrow-up" style="font-size:2.2rem;color:var(--primary)"></i>
               <div class="mt-2" style="font-size:.92rem">คลิกเพื่อเลือกไฟล์ หรือลากไฟล์มาวางที่นี่</div>
               <div class="form-text mt-1" id="file-hint"></div>
@@ -295,7 +301,7 @@
               <div class="fw-semibold mb-2" style="font-size:.92rem">
                 <i class="bi bi-clipboard-check me-1" style="color:var(--primary)"></i>สรุปคำขอก่อนส่ง
               </div>
-              <div id="f-summary" style="font-size:.86rem;line-height:1.9"></div>
+              <div id="f-summary" style="font-size:.88rem;line-height:1.9"></div>
             </div>
           </div>
 
@@ -340,7 +346,7 @@
           </p>
           <div class="d-inline-block px-4 py-3 mb-4"
                style="border:2px dashed var(--primary);border-radius:16px;background:var(--primary-soft)">
-            <div style="font-size:.78rem;color:var(--text-light)">เลขที่คำขอ (Job ID)</div>
+            <div style="font-size:.84rem;color:var(--text-light)">เลขที่คำขอ (Job ID)</div>
             <div style="font-size:1.7rem;font-weight:700;letter-spacing:1px;color:var(--primary)" id="done-jobid"></div>
           </div>
           <div class="d-flex gap-2 justify-content-center flex-wrap">
@@ -372,13 +378,13 @@
       <div class="card-soft p-4 mb-4">
         <div class="row g-2 align-items-end">
           <div class="col-md-5">
-            <label class="form-label">เลขที่คำขอ</label>
+            <label class="form-label" for="t-job">เลขที่คำขอ</label>
             <input type="text" class="form-control" id="t-job" placeholder="DR-2569-0001"
               onkeydown="if(event.key==='Enter')Track.search()">
           </div>
           <div class="col-md-5">
-            <label class="form-label">อีเมลที่ใช้ยื่นคำขอ</label>
-            <input type="email" class="form-control" id="t-email" placeholder="user@arts.tu.ac.th"
+            <label class="form-label" for="t-email">อีเมลที่ใช้ยื่นคำขอ</label>
+            <input type="email" class="form-control" id="t-email" autocomplete="email" placeholder="user@arts.tu.ac.th"
               onkeydown="if(event.key==='Enter')Track.search()">
           </div>
           <div class="col-md-2 d-grid">
@@ -387,6 +393,11 @@
             </button>
           </div>
         </div>
+      </div>
+
+      <div class="text-center mb-4" style="margin-top:-.6rem">
+        <button type="button" class="btn btn-link" onclick="Track.findMine()">
+          <i class="bi bi-envelope-at me-1"></i>จำเลขที่คำขอไม่ได้ ส่งรายการไปที่อีเมล</button>
       </div>
 
       <div id="track-result"></div>
@@ -405,7 +416,7 @@
       </div>
       <div class="position-relative" style="min-width:240px">
         <i class="bi bi-search search-ico"></i>
-        <input type="search" class="form-control form-control-sm ps-search" id="r-search"
+        <input type="search" class="form-control form-control-sm ps-search" id="r-search" aria-label="ค้นหาไฟล์"
           placeholder="ค้นหาไฟล์" oninput="Library.render()">
       </div>
     </div>
@@ -414,10 +425,10 @@
 
   <section id="view-setup" class="view">
     <div class="card-soft overflow-hidden mx-auto" style="max-width:560px">
-      <div style="background:linear-gradient(135deg,#e65c00 0%,#fbbf24 100%);color:#fff;padding:2rem;text-align:center">
+      <div style="background:var(--hero);color:#fff;padding:2rem;text-align:center">
         <div style="font-size:2.2rem;line-height:1"><i class="bi bi-rocket-takeoff"></i></div>
         <h4 class="mb-1 mt-2" style="font-weight:700">ตั้งค่าระบบครั้งแรก</h4>
-        <p class="mb-0" style="color:#fff6e6;font-weight:300;font-size:.9rem">
+        <p class="mb-0" style="color:#fff6e6;font-weight:400;font-size:.9rem">
           สร้างบัญชีผู้ดูแลระบบเพื่อเริ่มใช้งาน
         </p>
       </div>
@@ -431,26 +442,26 @@
           รหัสนี้ใช้ได้ครั้งเดียวและจะถูกยกเลิกทันทีที่สร้างบัญชีเสร็จ
         </div>
         <div class="mb-3">
-          <label class="form-label">รหัสติดตั้ง<span class="req">*</span></label>
+          <label class="form-label" for="s-key">รหัสติดตั้ง<span class="req">*</span></label>
           <input type="text" class="form-control" id="s-key" maxlength="32"
             placeholder="เช่น A1B2C3D4E5" style="letter-spacing:2px;text-transform:uppercase">
         </div>
         <div class="mb-3">
-          <label class="form-label">อีเมลผู้ดูแลระบบ<span class="req">*</span></label>
+          <label class="form-label" for="s-email">อีเมลผู้ดูแลระบบ<span class="req">*</span></label>
           <input type="email" class="form-control" id="s-email" placeholder="pr@arts.tu.ac.th">
           <div class="form-text">ใช้อีเมลนี้เข้าสู่ระบบ และเป็นอีเมลรับแจ้งเตือนคำขอใหม่</div>
         </div>
         <div class="mb-3">
-          <label class="form-label">ชื่อ-นามสกุล<span class="req">*</span></label>
+          <label class="form-label" for="s-name">ชื่อ-นามสกุล<span class="req">*</span></label>
           <input type="text" class="form-control" id="s-name" maxlength="150" placeholder="เช่น ธิติวุฒิ บุญแก้ว">
         </div>
         <div class="mb-3">
-          <label class="form-label">รหัสผ่าน<span class="req">*</span></label>
+          <label class="form-label" for="s-password">รหัสผ่าน<span class="req">*</span></label>
           <input type="password" class="form-control" id="s-password" autocomplete="new-password">
           <div class="form-text">อย่างน้อย 8 ตัวอักษร</div>
         </div>
         <div class="mb-4">
-          <label class="form-label">ยืนยันรหัสผ่าน<span class="req">*</span></label>
+          <label class="form-label" for="s-password2">ยืนยันรหัสผ่าน<span class="req">*</span></label>
           <input type="password" class="form-control" id="s-password2" autocomplete="new-password"
             onkeydown="if(event.key==='Enter')Setup.submit()">
         </div>
@@ -468,20 +479,20 @@
     <div class="card-soft p-4 p-md-5 mx-auto" style="max-width:430px">
       <div class="text-center mb-4">
         <div style="width:62px;height:62px;border-radius:18px;margin:0 auto 1rem;
-                    background:linear-gradient(135deg,var(--primary),var(--accent));color:#fff;
+                    background:var(--hero);color:#fff;
                     display:flex;align-items:center;justify-content:center;font-size:1.6rem">
           <i class="bi bi-shield-lock"></i>
         </div>
         <h4 class="mb-1">เข้าสู่ระบบเจ้าหน้าที่</h4>
-        <p class="text-secondary mb-0" style="font-size:.85rem">ฝ่ายสื่อสารองค์กร คณะศิลปศาสตร์</p>
+        <p class="text-secondary mb-0" style="font-size:.88rem">ฝ่ายสื่อสารองค์กร คณะศิลปศาสตร์</p>
       </div>
       <div class="mb-3">
-        <label class="form-label">อีเมล</label>
+        <label class="form-label" for="l-email">อีเมล</label>
         <input type="email" class="form-control" id="l-email" autocomplete="username"
           onkeydown="if(event.key==='Enter')Admin.login()">
       </div>
       <div class="mb-4">
-        <label class="form-label">รหัสผ่าน</label>
+        <label class="form-label" for="l-password">รหัสผ่าน</label>
         <input type="password" class="form-control" id="l-password" autocomplete="current-password"
           onkeydown="if(event.key==='Enter')Admin.login()">
       </div>
@@ -491,24 +502,48 @@
         </button>
       </div>
       <div class="text-center mt-3">
-        <a href="#" onclick="App.go('home');return false" style="font-size:.85rem;color:var(--text-light)">
+        <button type="button" class="btn btn-link" onclick="Reset.ask()">ลืมรหัสผ่าน</button>
+      </div>
+      <div class="text-center mt-1">
+        <a href="#" onclick="App.go('home');return false" style="font-size:.88rem;color:var(--text-light)">
           <i class="bi bi-arrow-left me-1"></i>กลับหน้าแรก
         </a>
       </div>
     </div>
   </section>
 
+  <!-- ================================================ ตั้งรหัสผ่านใหม่ -->
+  <section id="view-reset" class="view">
+    <form class="card-soft p-4 p-md-5 mx-auto" style="max-width:430px" onsubmit="Reset.submit();return false">
+      <h4 class="mb-1 text-center">ตั้งรหัสผ่านใหม่</h4>
+      <p class="text-secondary text-center mb-4" style="font-size:.88rem">เครื่องอื่นที่เข้าสู่ระบบค้างไว้จะต้องเข้าสู่ระบบใหม่</p>
+      <div class="mb-3">
+        <label class="form-label" for="rp-1">รหัสผ่านใหม่<span class="req">*</span></label>
+        <input type="password" class="form-control" id="rp-1" autocomplete="new-password">
+        <div class="form-text">อย่างน้อย 8 ตัวอักษร</div>
+      </div>
+      <div class="mb-4">
+        <label class="form-label" for="rp-2">ยืนยันรหัสผ่านใหม่<span class="req">*</span></label>
+        <input type="password" class="form-control" id="rp-2" autocomplete="new-password">
+      </div>
+      <div class="d-grid">
+        <button type="submit" class="btn btn-brand justify-content-center" id="rp-btn">
+          <i class="bi bi-check-circle"></i>บันทึกรหัสผ่านใหม่</button>
+      </div>
+    </form>
+  </section>
+
   <!-- ==================================================== หน้าเจ้าหน้าที่ -->
   <section id="view-admin" class="view">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
       <h3 class="mb-0" id="admin-title">คิวงานออกแบบ</h3>
-      <div class="tab-pills" id="admin-tabs">
-        <div class="tab-pill on" data-tab="queue"><i class="bi bi-list-task me-1"></i>คิวงาน</div>
-        <div class="tab-pill" data-tab="calendar"><i class="bi bi-calendar3 me-1"></i>ปฏิทิน</div>
-        <div class="tab-pill" data-tab="dashboard"><i class="bi bi-graph-up me-1"></i>แดชบอร์ด</div>
-        <div class="tab-pill" data-tab="assets"><i class="bi bi-collection me-1"></i>คลังผลงาน</div>
-        <div class="tab-pill" data-tab="library"><i class="bi bi-palette me-1"></i>ไฟล์ CI</div>
-        <div class="tab-pill" data-tab="settings"><i class="bi bi-gear me-1"></i>ตั้งค่า</div>
+      <div class="tab-pills" id="admin-tabs" role="group" aria-label="เมนูเจ้าหน้าที่">
+        <div class="tab-pill on" role="button" tabindex="0" data-tab="queue"><i class="bi bi-list-task me-1"></i>คิวงาน</div>
+        <div class="tab-pill" role="button" tabindex="0" data-tab="calendar"><i class="bi bi-calendar3 me-1"></i>ปฏิทิน</div>
+        <div class="tab-pill" role="button" tabindex="0" data-tab="dashboard"><i class="bi bi-graph-up me-1"></i>แดชบอร์ด</div>
+        <div class="tab-pill" role="button" tabindex="0" data-tab="assets"><i class="bi bi-collection me-1"></i>คลังผลงาน</div>
+        <div class="tab-pill" role="button" tabindex="0" data-tab="library"><i class="bi bi-palette me-1"></i>ไฟล์ CI</div>
+        <div class="tab-pill" role="button" tabindex="0" data-tab="settings"><i class="bi bi-gear me-1"></i>ตั้งค่า</div>
       </div>
     </div>
 
@@ -590,19 +625,19 @@
   </section>
 </div>
 
-<footer class="text-center py-4" style="font-size:.8rem;color:var(--text-light)">
+<footer class="text-center py-4" style="font-size:.84rem;color:var(--text-light)">
   <div class="container">
     ระบบขอรับบริการออกแบบสื่อประชาสัมพันธ์ &middot; ฝ่ายสื่อสารองค์กร คณะศิลปศาสตร์ มหาวิทยาลัยธรรมศาสตร์
   </div>
 </footer>
 
 <!-- Modal รายละเอียดงาน (เจ้าหน้าที่) -->
-<div class="modal fade" id="jobModal" tabindex="-1">
+<div class="modal fade" id="jobModal" tabindex="-1" aria-labelledby="jm-title">
   <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
     <div class="modal-content border-0" style="border-radius:20px">
       <div class="modal-header border-bottom">
         <h5 class="modal-title" id="jm-title">รายละเอียดคำขอ</h5>
-        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="ปิด"></button>
       </div>
       <div class="modal-body p-4" id="jm-body" style="background:var(--bg)"></div>
     </div>
@@ -610,12 +645,12 @@
 </div>
 
 <!-- Modal ทั่วไป -->
-<div class="modal fade" id="genericModal" tabindex="-1">
+<div class="modal fade" id="genericModal" tabindex="-1" aria-labelledby="gm-title">
   <div class="modal-dialog modal-dialog-centered">
     <div class="modal-content border-0" style="border-radius:20px">
       <div class="modal-header border-bottom">
         <h5 class="modal-title" id="gm-title"></h5>
-        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="ปิด"></button>
       </div>
       <div class="modal-body p-4" id="gm-body"></div>
       <div class="modal-footer border-top">
@@ -626,8 +661,8 @@
   </div>
 </div>
 
-<div class="toast-wrap" id="toasts"></div>
-<div class="loading-overlay" id="loading">
+<div class="toast-wrap" id="toasts" aria-live="assertive"></div>
+<div class="loading-overlay" id="loading" role="status">
   <div class="spinner-border" style="color:var(--primary);width:2.6rem;height:2.6rem"></div>
   <div style="font-size:.9rem;color:var(--text-light)" id="loading-text">กำลังทำงาน...</div>
 </div>
