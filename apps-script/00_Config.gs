@@ -11,7 +11,7 @@ var APP = {
   SHORT_NAME: 'L-Arts Design Request',
   ORG: 'ฝ่ายสื่อสารองค์กร คณะศิลปศาสตร์ มหาวิทยาลัยธรรมศาสตร์',
   ORG_SHORT: 'คณะศิลปศาสตร์ มธ.',
-  VERSION: '1.5.0',
+  VERSION: '1.5.1',
   // รุ่นของส่วนที่ Cloudflare กับ Apps Script ใช้ร่วมกัน (15_Bridge.gs และ COLUMNS)
   // เพิ่มเลขเฉพาะเมื่อแก้ส่วนนี้ แล้วต้องวาง Code.gs ใหม่ แก้แค่หน้าจอหรือตรรกะบน Cloudflare ไม่ต้องเพิ่ม
   // (1 = รุ่นก่อน 1.5.0 ที่ยังไม่บอกเลขนี้)
@@ -93,13 +93,13 @@ var RESOURCE_CATEGORIES = [
  * step > 0 = อยู่ใน stepper ปกติ, step = 0 = สถานะยกเว้น (แสดงแยก)
  */
 var STATUS = {
-  NEW:        { key: 'NEW',        label: 'รับคำขอ',              en: 'Received',        step: 1, color: '#0f766e', icon: 'bi-inbox-fill' },
-  DESIGNING:  { key: 'DESIGNING',  label: 'อยู่ระหว่างออกแบบ',      en: 'Designing',       step: 2, color: '#c24a00', icon: 'bi-pencil-square' },
-  REVIEW:     { key: 'REVIEW',     label: 'รอตรวจร่าง',            en: 'Awaiting Review', step: 3, color: '#b45309', icon: 'bi-eye-fill' },
+  NEW:        { key: 'NEW',        label: 'รับคำขอ',              en: 'Received',        step: 1, color: '#0d9488', icon: 'bi-inbox-fill' },
+  DESIGNING:  { key: 'DESIGNING',  label: 'อยู่ระหว่างออกแบบ',      en: 'Designing',       step: 2, color: '#e65c00', icon: 'bi-pencil-square' },
+  REVIEW:     { key: 'REVIEW',     label: 'รอตรวจร่าง',            en: 'Awaiting Review', step: 3, color: '#d97706', icon: 'bi-eye-fill' },
   REVISING:   { key: 'REVISING',   label: 'อยู่ระหว่างแก้ไข',       en: 'Revising',        step: 4, color: '#7c3aed', icon: 'bi-arrow-repeat' },
-  DELIVERED:  { key: 'DELIVERED',  label: 'ส่งมอบแล้ว',            en: 'Delivered',       step: 5, color: '#047857', icon: 'bi-check-circle-fill' },
+  DELIVERED:  { key: 'DELIVERED',  label: 'ส่งมอบแล้ว',            en: 'Delivered',       step: 5, color: '#059669', icon: 'bi-check-circle-fill' },
   INFO_NEEDED:{ key: 'INFO_NEEDED',label: 'รอข้อมูลเพิ่มเติม',      en: 'Info Needed',     step: 0, color: '#dc2626', icon: 'bi-exclamation-triangle-fill' },
-  CANCELLED:  { key: 'CANCELLED',  label: 'ยกเลิกคำขอ',            en: 'Cancelled',       step: 0, color: '#56657a', icon: 'bi-x-circle-fill' }
+  CANCELLED:  { key: 'CANCELLED',  label: 'ยกเลิกคำขอ',            en: 'Cancelled',       step: 0, color: '#64748b', icon: 'bi-x-circle-fill' }
 };
 
 /** ลำดับสถานะใน stepper */
@@ -260,8 +260,8 @@ var DEPARTMENT_ALIASES = {
 /** ระดับความเร่งด่วน คำนวณจากจำนวนวันก่อนกำหนดส่ง */
 var PRIORITY = {
   URGENT: { key: 'URGENT', label: 'ด่วนมาก', color: '#dc2626', maxDays: 3 },
-  HIGH:   { key: 'HIGH',   label: 'ด่วน',    color: '#b45309', maxDays: 7 },
-  NORMAL: { key: 'NORMAL', label: 'ปกติ',    color: '#0f766e', maxDays: 9999 }
+  HIGH:   { key: 'HIGH',   label: 'ด่วน',    color: '#d97706', maxDays: 7 },
+  NORMAL: { key: 'NORMAL', label: 'ปกติ',    color: '#0d9488', maxDays: 9999 }
 };
 
 /** ค่าตั้งต้นของ Settings (แก้ไขได้ในชีต Settings หรือหน้าผู้ดูแลระบบ) */
@@ -345,8 +345,8 @@ var COLUMNS = {
 
 /** สีหลักของระบบ (ใช้ทั้งใน UI และอีเมล) */
 var BRAND = {
-  primary: '#c24a00',      // ตัวอักษรขาวบนสีนี้อ่านชัด 4.9:1 (สีส้มเดิม #e65c00 ได้ 3.6 ต่ำกว่าเกณฑ์ 4.5)
-  primaryDark: '#a63f00',
+  primary: '#e65c00',
+  primaryDark: '#b34700',
   accent: '#fbbf24',
   textDark: '#1e293b',
   textLight: '#56657a',

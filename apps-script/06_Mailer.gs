@@ -90,7 +90,7 @@ function emailShell_(headline, subline, bodyHtml, ctaLabel, ctaUrl) {
     '<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" ' +
       'style="max-width:620px;margin:0 auto;background:#ffffff;border-radius:18px;overflow:hidden;' +
       'border:1px solid ' + BRAND.border + ';">' +
-      '<tr><td style="background:' + BRAND.primary + ';' +
+      '<tr><td style="background:' + BRAND.primary + ';background-image:linear-gradient(135deg,' + BRAND.primary + ' 0%,' + BRAND.accent + ' 100%);' +
         'padding:28px 32px;color:#ffffff;">' +
         '<div style="font-size:20px;font-weight:700;line-height:1.4;">' + escapeHtml_(headline) + '</div>' +
         '<div style="font-size:13px;opacity:.92;margin-top:6px;">' + escapeHtml_(subline) + '</div>' +

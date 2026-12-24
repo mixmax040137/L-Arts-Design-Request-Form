@@ -1,14 +1,13 @@
 <style>
   :root {
-    --primary: #c24a00;
-    --primary-dark: #a63f00;
+    --primary: #e65c00;
+    --primary-dark: #b34700;
     --primary-soft: #fff7ed;
     --accent: #fbbf24;
-    /* พื้นหลังที่มีตัวอักษรขาว: ไล่สีเฉพาะช่วงที่ยังอ่านออก ห้ามไล่ไปถึงสีเหลือง */
-    --hero: linear-gradient(135deg, #a63f00 0%, #c24a00 55%, #dc6200 100%);
-    --success: #047857;
-    --info: #0f766e;
-    --warning: #b45309;
+    --hero: linear-gradient(135deg, var(--primary) 0%, var(--accent) 100%);
+    --success: #059669;
+    --info: #0d9488;
+    --warning: #d97706;
     --danger: #dc2626;
     --purple: #7c3aed;
     --text-dark: #1e293b;
@@ -97,6 +96,8 @@
     border-radius: 24px; color: #fff; padding: 3rem 2rem; text-align: center;
     box-shadow: 0 20px 45px -18px rgba(230, 92, 0, .55);
   }
+  /* แถบไล่สีถึงเหลือง: เงาจางช่วยให้ตัวอักษรขาวอ่านออก */
+  .hero, [style*="var(--hero)"] { text-shadow: 0 1px 3px rgba(122, 45, 0, .55); }
   .hero h1 { font-size: 1.8rem; font-weight: 700; letter-spacing: -.02em; margin-bottom: .6rem; }
   .hero p { color: #fff6e6; margin: 0; font-weight: 400; }
   .hero .hero-badge {
@@ -174,7 +175,7 @@
     display: flex; align-items: center; justify-content: center; margin: 0 auto;
     color: var(--text-light); font-size: 1.05rem; transition: var(--transition);
   }
-  .tstep.done .circle { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .tstep.done .circle { background: var(--hero); border-color: var(--primary); color: #fff; }
   .tstep.now .circle { border-color: var(--primary); color: var(--primary); background: var(--primary-soft); box-shadow: 0 0 0 5px rgba(230, 92, 0, .15); transform: scale(1.08); }
   .tstep .label { font-size: .84rem; margin-top: .6rem; color: var(--text-light); line-height: 1.35; }
   .tstep.now .label, .tstep.done .label { color: var(--text-dark); font-weight: 500; }
@@ -498,7 +499,7 @@
   .field-err { color: var(--danger); font-size: .88rem; margin-top: .3rem; display: flex; gap: .35rem; align-items: baseline; }
   .group-invalid { outline: 2px solid #fca5a5; outline-offset: 6px; border-radius: 12px; }
   :focus-visible { outline: 3px solid #1d4ed8; outline-offset: 2px; }
-  .form-control:focus-visible, .form-select:focus-visible { outline: 0; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(194, 74, 0, .3); }
+  .form-control:focus-visible, .form-select:focus-visible { outline: 0; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(230, 92, 0, .3); }
   button.chip { color: inherit; font-family: inherit; }
   .chip, .chip-sm { min-height: 40px; }
   .chip-sm { border: 1.5px dashed #cbd5e1; border-radius: 30px; padding: .3rem .85rem; font-size: .88rem; background: #fff; color: var(--text-dark); }
