@@ -651,6 +651,45 @@ test('จำกัดคำขอใหม่ต่อที่อยู่อ�
   await cf.settle();
 });
 
+test('ลืมรหัสผ่านและขอรายการคำขอบน Cloudflare: อีเมลส่งผ่าน Apps Script ลิงก์ใช้ได้ และสำเนาสองฝั่งตรงกัน', async () => {
+  const { cf, gas } = await paired();
+  const sub = await cf.api('apiSubmitRequest', payload());
+  await cf.api('apiFinalizeRequest', sub.data.jobId, sub.data.trackToken);
+  await cf.obj.deliver();
+  gas.state.outbox.length = 0;
+  eq((await cf.api('apiForgotPassword', 'pr@arts.tu.ac.th')).ok, true);
+  eq((await cf.api('apiFindRequests', payload().requesterEmail)).ok, true);
+  await cf.obj.deliver();
+  const html = (re) => gas.state.outbox.filter((m) => re.test(m.subject))[0].htmlBody.replace(/&amp;/g, '&');
+  assert(html(/รายการคำขอ/).indexOf(ORIGIN + '/?page=track&job=' + sub.data.jobId) >= 0, 'ลิงก์ต้องชี้มาที่ Cloudflare');
+  const t = decodeURIComponent(html(/ตั้งรหัสผ่านใหม่/).match(/[?]page=reset&t=([^"]+)/)[1]);
+  assert(html(/ตั้งรหัสผ่านใหม่/).indexOf(ORIGIN + '/?page=reset') >= 0);
+  const page = await (await cf.req('GET', '/?page=reset&t=' + encodeURIComponent(t))).text();
+  assert(page.indexOf(t) >= 0, 'หน้าเว็บต้องได้ลิงก์ครบ');
+  // ตั้งเป็นรหัสเดิมของชุดทดสอบ เพราะ assertSame ใช้รหัสนี้ (salt และแฮชยังเปลี่ยน จึงตรวจการส่งสำรองได้จริง)
+  const before = gas.ctx.findBy_('Users', 'email', 'pr@arts.tu.ac.th').passwordHash;
+  eq((await cf.api('apiResetPassword', t, 'SuperSecret123')).ok, true);
+  eq((await cf.api('apiResetPassword', t, 'SuperSecret123')).ok, false, 'ลิงก์ใช้ได้ครั้งเดียว');
+  eq((await cf.api('apiLogin', 'pr@arts.tu.ac.th', 'SuperSecret123')).ok, true);
+  await cf.obj.deliver();
+  await assertSame(cf, 'หลังตั้งรหัสผ่านใหม่');
+  gas.ctx._cache = { ss: null, sheets: {}, settings: null };
+  assert(gas.ctx.findBy_('Users', 'email', 'pr@arts.tu.ac.th').passwordHash !== before, 'รหัสใหม่ต้องไปถึงระบบสำรอง');
+  const copy = await cf.api('apiCopyRequest', sub.data.jobId, '', sub.data.trackToken);
+  eq(copy.ok, true, copy.error);
+});
+
+test('จำกัดการขออีเมลต่อเครือข่าย แม้เปลี่ยนอีเมลไปเรื่อย ๆ', async () => {
+  const { cf } = await paired();
+  const ask = async (ip, i) => (await cf.worker.fetch(new Request(ORIGIN + '/api', { method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'cf-connecting-ip': ip },
+    body: JSON.stringify({ fn: i % 2 ? 'apiFindRequests' : 'apiForgotPassword', args: ['u' + i + '@arts.tu.ac.th'] }) }), cf.env)).json();
+  for (let i = 0; i < 30; i++) eq((await ask('10.0.0.9', i)).ok, true, String(i));
+  eq((await ask('10.0.0.9', 31)).ok, false);
+  eq((await ask('10.0.0.8', 32)).ok, true);
+  await cf.settle();
+});
+
 test('กดส่งคำขอซ้ำบน Cloudflare ได้ใบเดิม', async () => {
   const { cf } = await paired();
   const p = payload({ projectName: 'กดซ้ำ', submitKey: 'c'.repeat(32) });

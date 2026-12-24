@@ -2,6 +2,7 @@
  * 11_Requester.gs — สิ่งที่ผู้ขอรับบริการทำเองได้ผ่านหน้าติดตาม
  *  - ตอบ "รอข้อมูลเพิ่มเติม" พร้อมแนบไฟล์ แล้วงานกลับเข้าคิวอัตโนมัติ
  *  - ประเมินความพึงพอใจหลังส่งมอบ
+ *  - ขอรายการคำขอทั้งหมดของตนทางอีเมล และคัดลอกรายละเอียดงานเดิมไปยื่นคำขอใหม่
  * ยืนยันตัวตนด้วย token จากลิงก์ในอีเมล หรืออีเมลที่ใช้ยื่นคำขอ เหมือนหน้าติดตาม
  */
 
@@ -254,4 +255,54 @@ function submitFeedback_(jobId, email, token, rating, comment, items) {
     }
   }
   return { jobId: id, rating: result.rating, items: result.items, updated: result.updated };
+}
+
+/* ------------------------------------ จำเลขที่คำขอไม่ได้ และยื่นจากงานเดิม */
+
+var MY_REQUESTS_MAX = 20;
+
+/** ส่งรายการคำขอไปที่อีเมลผู้ยื่น คำตอบบนหน้าเว็บเหมือนกันเสมอ คนอื่นจึงไม่รู้ว่าอีเมลใดเคยยื่น */
+function mailMyRequests_(email) {
+  var mail = str_(email).toLowerCase();
+  if (!isValidEmail_(mail)) throw appError_('รูปแบบอีเมลไม่ถูกต้อง');
+  checkMailMe_('find', mail);
+  var rows = readAll_(SHEET.REQUESTS).concat(readArchive_(SHEET.REQUESTS)).filter(function (r) {
+    return str_(r.requesterEmail).toLowerCase() === mail && str_(r.submittedAt);
+  });
+  if (rows.length > 0) {
+    rows.sort(function (a, b) { return str_(a.createdAt) < str_(b.createdAt) ? 1 : -1; });
+    sendMyRequestsEmail_(mail, rows.slice(0, MY_REQUESTS_MAX), rows.length);
+  }
+  return { sent: true };
+}
+
+/**
+ * รายละเอียดงานเดิมสำหรับเติมในแบบฟอร์มใหม่ (รวมงานที่เก็บถาวรแล้ว)
+ * ไม่คืนข้อมูลติดต่อ วันที่ และผู้ออกแบบ เพราะต้องระบุใหม่ทุกครั้ง
+ */
+function copyRequest_(jobId, email, token) {
+  var id = str_(jobId).toUpperCase();
+  var full = getRequestFull_(id) || archivedRequestFull_(id);
+  var ok = full && ((token && verifyTrackToken_(id, token)) ||
+    (email && str_(email).toLowerCase() === str_(full.request.requesterEmail).toLowerCase()));
+  if (!ok) throw appError_('ไม่พบคำขอที่ตรงกับข้อมูลที่กรอก กรุณาเปิดจากลิงก์ในอีเมล หรือค้นหาด้วยอีเมลที่ใช้ยื่นคำขอ');
+  var r = full.request;
+  return {
+    jobId: str_(r.jobId),
+    projectName: str_(r.projectName),
+    objective: str_(r.objective),
+    targetAudience: str_(r.targetAudience),
+    keyMessage: str_(r.keyMessage),
+    mandatoryText: str_(r.mandatoryText),
+    referenceUrl: str_(r.referenceUrl),
+    notes: str_(r.notes),
+    channels: splitList_(r.channels),
+    deliverables: full.deliverables.map(function (d) {
+      return {
+        mediaType: str_(d.mediaType),
+        mediaOther: str_(d.mediaType) === 'other' ? str_(d.mediaLabel) : '',
+        size: str_(d.size), quantity: int_(d.quantity, 1), note: str_(d.note)
+      };
+    })
+  };
 }

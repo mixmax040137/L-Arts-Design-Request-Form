@@ -77,7 +77,7 @@ var Admin = (function () {
       document.getElementById('l-password').value = '';
       showUserMenu();
       App.toast('ยินดีต้อนรับ ' + (user.name || user.email), 'ok');
-      App.go('admin');
+      App.go('admin', 'replace'); // กดย้อนกลับแล้วไม่ติดอยู่ที่หน้าเข้าสู่ระบบ
     }).catch(function (err) {
       App.loading(false);
       btn.disabled = false;
@@ -291,7 +291,7 @@ var Admin = (function () {
         var color = r.daysLeft < 0 ? 'var(--danger)' : (r.daysLeft <= 3 ? 'var(--warning)' : 'var(--text-light)');
         var text = r.daysLeft < 0 ? 'เกิน ' + Math.abs(r.daysLeft) + ' วัน'
           : (r.daysLeft === 0 ? 'วันนี้' : 'อีก ' + r.daysLeft + ' วัน');
-        dueHtml += '<div style="font-size:.72rem;color:' + color + '">' + text + '</div>';
+        dueHtml += '<div style="font-size:.82rem;color:' + color + '">' + text + '</div>';
       }
       if (r.draftDue) {
         var dl = r.draftDaysLeft;
@@ -299,7 +299,7 @@ var Admin = (function () {
           '<i class="bi bi-pencil me-1"></i>ร่างแรก ' + (r.draftOverdue ? 'เกิน ' + Math.abs(dl) + ' วัน'
             : (dl === 0 ? 'วันนี้' : App.shortDate(r.draftDue))) + '</div>';
       }
-      return '<tr class="row-click" onclick="Admin.openJob(\'' + App.esc(r.jobId) + '\')">' +
+      return '<tr class="row-click" tabindex="0" onkeydown="if(event.key===\'Enter\'&&event.target===this)this.click()" onclick="Admin.openJob(\'' + App.esc(r.jobId) + '\')">' +
         '<td class="q-id"><strong style="color:var(--primary);white-space:nowrap">' + App.esc(r.jobId) + '</strong>' +
           '<div class="row-sub">' + App.shortDate(r.createdAt) + '</div></td>' +
         '<td class="q-project"><div style="font-weight:500">' + App.esc(r.projectName) + '</div>' +
@@ -314,10 +314,10 @@ var Admin = (function () {
           '<i class="cdot"></i><select class="form-select form-select-sm" aria-label="ผู้รับผิดชอบงาน ' + App.esc(r.jobId) + '" ' +
           'onchange="Admin.quickAssign(\'' + App.esc(r.jobId) + '\', this)">' + assigneeOptions(r.assignedTo, counts) +
           '</select></div></td>' +
-        '<td class="q-pri"><span style="color:' + r.priorityColor + ';font-size:.82rem">' +
+        '<td class="q-pri"><span style="color:' + r.priorityColor + ';font-size:.88rem">' +
           (r.overdue ? '<i class="bi bi-exclamation-triangle-fill me-1"></i>' : '') +
           App.esc(r.priorityLabel) + '</span></td>' +
-        '<td class="q-rev" style="font-size:.82rem"><span class="d-md-none">แก้ไข </span>' +
+        '<td class="q-rev" style="font-size:.88rem"><span class="d-md-none">แก้ไข </span>' +
           r.revisionCount + '/' + r.revisionLimit + '</td>' +
         '<td class="q-go text-end"><i class="bi bi-chevron-right text-secondary"></i></td>' +
         '</tr>';
@@ -406,7 +406,7 @@ var Admin = (function () {
           '<i class="bi bi-question-circle me-1"></i>ข้อมูลที่ยังขาด (สอบถามผู้ขอในคราวเดียว)</div>' +
           '<ul class="mb-0" style="padding-left:1.1rem">' +
           missing.map(function (m) { return '<li>' + App.esc(m) + '</li>'; }).join('') + '</ul></div>' : '') +
-        '<div class="mt-2" style="font-size:.75rem;color:var(--text-light)">สรุปโดย ' +
+        '<div class="mt-2" style="font-size:.82rem;color:var(--text-light)">สรุปโดย ' +
         (r.briefSource === 'AI' ? 'AI (Claude)' : 'ระบบอัตโนมัติ') + ' เมื่อ ' +
         App.thaiDate(r.briefGeneratedAt, true) + '</div>'
       : '<div class="text-center py-4" style="background:#fff;border:1px dashed var(--border);border-radius:14px">' +
@@ -420,13 +420,13 @@ var Admin = (function () {
     var finalFiles = attachments.filter(function (f) { return f.kind !== 'source'; });
 
     function fileRows(list, canDelete) {
-      if (list.length === 0) return '<div style="font-size:.83rem;color:var(--text-light)">ไม่มีไฟล์</div>';
+      if (list.length === 0) return '<div style="font-size:.88rem;color:var(--text-light)">ไม่มีไฟล์</div>';
       return list.map(function (f) {
         return '<div class="file-row">' +
           '<i class="bi bi-file-earmark" style="color:var(--primary)"></i>' +
           '<a href="' + App.esc(f.fileUrl) + '" target="_blank" class="flex-grow-1 text-truncate">' +
             App.esc(f.fileName) + '</a>' +
-          '<span style="font-size:.75rem;color:var(--text-light)">' + App.esc(f.sizeLabel) + '</span>' +
+          '<span style="font-size:.82rem;color:var(--text-light)">' + App.esc(f.sizeLabel) + '</span>' +
           (canDelete ? '<button class="btn btn-sm btn-link text-danger p-0 ms-1" ' +
             'onclick="Admin.deleteFile(\'' + f.id + '\')"><i class="bi bi-trash"></i></button>' : '') +
           '</div>';
@@ -434,12 +434,12 @@ var Admin = (function () {
     }
 
     var revisionsHtml = data.revisions.length === 0
-      ? '<div style="font-size:.83rem;color:var(--text-light)">ยังไม่มีการขอแก้ไข</div>'
+      ? '<div style="font-size:.88rem;color:var(--text-light)">ยังไม่มีการขอแก้ไข</div>'
       : data.revisions.map(function (v) {
           return '<div class="mb-2 pb-2" style="border-bottom:1px dashed var(--border)">' +
             '<div class="d-flex justify-content-between"><span class="badge-soft">รอบที่ ' + v.round + '</span>' +
-            '<span style="font-size:.74rem;color:var(--text-light)">' + App.thaiDate(v.createdAt, true) +
-            '</span></div><div style="font-size:.85rem;margin-top:.3rem">' + App.nl2br(v.comment) +
+            '<span style="font-size:.82rem;color:var(--text-light)">' + App.thaiDate(v.createdAt, true) +
+            '</span></div><div style="font-size:.88rem;margin-top:.3rem">' + App.nl2br(v.comment) +
             '</div></div>';
         }).join('');
 
@@ -485,7 +485,7 @@ var Admin = (function () {
               'style="border-color:#fecaca" onclick="Admin.deleteRequest()">' +
               '<i class="bi bi-trash me-1"></i>ลบคำขอถาวร</button>' : '') +
           '</div>') +
-          '<div class="row g-2" style="font-size:.85rem">' +
+          '<div class="row g-2" style="font-size:.88rem">' +
             '<div class="col-6"><div class="detail-label">ผู้ประสานงาน</div>' +
               '<div>' + App.esc(r.requesterName) + '</div></div>' +
             '<div class="col-6"><div class="detail-label">หน่วยงาน</div>' +
@@ -508,7 +508,7 @@ var Admin = (function () {
           (r.infoRequest ? '<div class="info-box mt-3"><div class="fw-semibold mb-1" style="color:var(--danger)">' +
             '<i class="bi bi-hourglass-split me-1"></i>รอผู้ขอตอบข้อมูลเพิ่มเติม ตั้งแต่ ' +
             App.thaiDate(r.infoRequest.at, true) + '</div>' +
-            '<div style="font-size:.85rem">' + App.nl2br(r.infoRequest.question) + '</div>' +
+            '<div style="font-size:.88rem">' + App.nl2br(r.infoRequest.question) + '</div>' +
             '<div class="form-text">ผู้ขอตอบและแนบไฟล์ได้จากลิงก์ในอีเมล เมื่อตอบแล้วงานจะกลับเข้าคิวเองและระบบแจ้งทางอีเมล</div></div>' : '') +
         '</div>' +
 
@@ -541,7 +541,7 @@ var Admin = (function () {
             data.deliverables.map(function (d) {
               return '<li>' + App.esc(d.mediaLabel) + ' &middot; ' + App.esc(d.size) +
                 ' &middot; ' + d.quantity + ' ชิ้น' +
-                (d.note ? '<div style="font-size:.78rem;color:var(--text-light)">' +
+                (d.note ? '<div style="font-size:.84rem;color:var(--text-light)">' +
                   App.esc(d.note) + '</div>' : '') + '</li>';
             }).join('') +
           '</ul>' +
@@ -551,15 +551,15 @@ var Admin = (function () {
       '<div class="col-lg-5">' +
         (data.feedback ? '<div class="card-soft p-3 p-md-4 mb-3" style="border-color:#fde68a">' +
           '<div class="fw-semibold mb-2"><i class="bi bi-star me-2" style="color:#f59e0b"></i>ผลประเมินความพึงพอใจ</div>' +
-          '<div class="d-flex align-items-center gap-2"><span style="font-size:.84rem">โดยรวม</span>' + starsHtml(data.feedback.rating) +
+          '<div class="d-flex align-items-center gap-2"><span style="font-size:.88rem">โดยรวม</span>' + starsHtml(data.feedback.rating) +
             '<strong>' + data.feedback.rating + '/5</strong><span class="row-sub mt-0">' +
             App.esc(data.feedback.ratingLabel) + '</span></div>' +
-          ((data.feedback.items || []).length ? '<div class="d-grid gap-1 mt-2" style="font-size:.84rem">' +
+          ((data.feedback.items || []).length ? '<div class="d-grid gap-1 mt-2" style="font-size:.88rem">' +
             data.feedback.items.map(function (it) {
               return '<div class="d-flex justify-content-between align-items-center gap-2"><span>' + App.esc(it.label) +
                 '</span><span class="d-flex align-items-center gap-1">' + starsHtml(it.score) + '<strong>' + it.score + '</strong></span></div>';
             }).join('') + '</div>' : '') +
-          (data.feedback.comment ? '<div class="mt-2" style="font-size:.85rem">' + App.nl2br(data.feedback.comment) + '</div>' : '') +
+          (data.feedback.comment ? '<div class="mt-2" style="font-size:.88rem">' + App.nl2br(data.feedback.comment) + '</div>' : '') +
           '<div class="row-sub">' + App.thaiDate(data.feedback.updatedAt || data.feedback.createdAt, true) + '</div>' +
         '</div>' : '') +
         (data.replies && data.replies.length ? '<div class="card-soft p-3 p-md-4 mb-3">' +
@@ -572,7 +572,7 @@ var Admin = (function () {
                 ' &middot; กลับไปที่ "' + App.esc(q.returnedToLabel) + '"</div>' +
               (q.question ? '<div class="tl-note mb-1"><i class="bi bi-question-circle me-1"></i>' +
                 App.nl2br(q.question) + '</div>' : '') +
-              '<div style="font-size:.86rem">' + (q.answer ? App.nl2br(q.answer) : '<em>(ส่งเฉพาะไฟล์)</em>') + '</div>' +
+              '<div style="font-size:.88rem">' + (q.answer ? App.nl2br(q.answer) : '<em>(ส่งเฉพาะไฟล์)</em>') + '</div>' +
             '</div>';
           }).join('') +
         '</div>' : '') +
@@ -582,7 +582,7 @@ var Admin = (function () {
           (r.draftUrl
             ? '<a href="' + App.esc(r.draftUrl) + '" target="_blank" class="d-block text-truncate mb-2">' +
               App.esc(r.draftUrl) + '</a>'
-            : '<div style="font-size:.83rem;color:var(--text-light)" class="mb-2">ยังไม่ได้ระบุลิงก์ร่าง</div>') +
+            : '<div style="font-size:.88rem;color:var(--text-light)" class="mb-2">ยังไม่ได้ระบุลิงก์ร่าง</div>') +
           (ro ? '' : '<button class="btn btn-sm btn-ghost" onclick="Admin.setDraftUrl()">' +
             '<i class="bi bi-pencil me-1"></i>' + (r.draftUrl ? 'แก้ไขลิงก์' : 'เพิ่มลิงก์ร่าง') + '</button>') +
           '<div class="form-text mt-2">ใช้ลิงก์ Canva, Google Drive หรือ Adobe ที่เปิดให้แสดงความเห็นได้</div>' +
@@ -620,7 +620,7 @@ var Admin = (function () {
             '<div class="detail-label">ลิงก์ติดตามของผู้ขอรับบริการ</div>' +
             '<div class="d-flex gap-2 align-items-center">' +
               '<a href="' + App.esc(r.trackUrl) + '" target="_blank" class="text-truncate flex-grow-1" ' +
-              'style="font-size:.78rem">' + App.esc(r.trackUrl) + '</a>' +
+              'style="font-size:.84rem">' + App.esc(r.trackUrl) + '</a>' +
               '<button class="btn btn-sm btn-ghost py-1 flex-shrink-0" onclick="Admin.copyTrackLink(this)">' +
               '<i class="bi bi-clipboard me-1"></i>คัดลอก</button></div>' +
             '<div class="form-text">ส่งให้ผู้ขอทาง LINE ได้ เปิดแล้วเห็นสถานะทันทีโดยไม่ต้องกรอกอีเมล</div></div>' : '') +
@@ -692,7 +692,7 @@ var Admin = (function () {
         return '<option value="' + App.esc(z) + '">'; }).join('') + '</datalist>' +
       '<datalist id="ed-dept-list">' + cfg.departments.map(function (d) {
         return '<option value="' + App.esc(d) + '">'; }).join('') + '</datalist>' +
-      '<div class="rules-box mb-3" style="font-size:.83rem">แก้เฉพาะช่องที่ต้องการ ระบบบันทึกในประวัติว่าใครแก้อะไร ' +
+      '<div class="rules-box mb-3" style="font-size:.88rem">แก้เฉพาะช่องที่ต้องการ ระบบบันทึกในประวัติว่าใครแก้อะไร ' +
         'ถ้าแก้ข้อมูลที่ใช้สรุปโจทย์ ระบบจะสรุป Design Brief ใหม่ให้อัตโนมัติ</div>' +
       '<div class="row g-2">' +
         '<div class="col-12 set-group">โครงการ</div>' +
@@ -842,7 +842,7 @@ var Admin = (function () {
     return list.map(function (g) {
       var color = g.d ? g.d.color : (g.name ? '' : '#94a3b8');
       return '<div class="mb-3">' +
-        '<div class="d-flex justify-content-between gap-2" style="font-size:.86rem">' +
+        '<div class="d-flex justify-content-between gap-2" style="font-size:.88rem">' +
           '<span class="fw-semibold d-flex align-items-center gap-2" style="min-width:0">' +
             (color ? '<i class="cdot" style="--c:' + color + '"></i>' : '') +
             (g.name ? App.esc(g.name) : '<span style="color:var(--danger)">ยังไม่มอบหมาย</span>') +
@@ -888,7 +888,7 @@ var Admin = (function () {
     function toggle(key, label) {
       return '<div class="form-check form-check-inline me-2"><input class="form-check-input" type="checkbox" id="cal-' + key +
         '"' + (calOpts[key] ? ' checked' : '') + ' onchange="Admin.calToggle(\'' + key + '\')">' +
-        '<label class="form-check-label" for="cal-' + key + '" style="font-size:.82rem">' + label + '</label></div>';
+        '<label class="form-check-label" for="cal-' + key + '" style="font-size:.88rem">' + label + '</label></div>';
     }
 
     box.innerHTML =
@@ -939,8 +939,8 @@ var Admin = (function () {
     var rows = d.items.map(function (r) {
       return '<tr><td><div class="fw-semibold" style="font-size:.88rem">' + App.esc(r.title) + '</div>' +
           (r.description ? '<div class="row-sub">' + App.esc(r.description) + '</div>' : '') + '</td>' +
-        '<td style="font-size:.82rem">' + App.esc(r.category) + '</td>' +
-        '<td style="font-size:.82rem"><a href="' + App.esc(r.kind === 'link' ? r.url : r.url) + '" target="_blank">' +
+        '<td style="font-size:.88rem">' + App.esc(r.category) + '</td>' +
+        '<td style="font-size:.88rem"><a href="' + App.esc(r.kind === 'link' ? r.url : r.url) + '" target="_blank">' +
           (r.kind === 'link' ? '<i class="bi bi-link-45deg me-1"></i>ลิงก์' :
             '<i class="bi bi-file-earmark me-1"></i>' + App.esc(r.ext) + ' ' + App.esc(r.sizeLabel)) + '</a></td>' +
         '<td>' + (r.active ? '<span class="badge-ok">แสดง</span>' : '<span class="badge-soft">ซ่อน</span>') + '</td>' +
@@ -1098,11 +1098,11 @@ var Admin = (function () {
       if (p.count === 0) { App.toast('ไม่มีงานที่ปิดก่อนวันที่เลือก ยังไม่ต้องย้าย', 'ok'); return; }
       return App.prompt({
         title: 'ย้ายข้อมูล ' + p.count + ' งานไปเก็บถาวร',
-        html: '<div class="rules-box mb-3" style="font-size:.84rem">' +
+        html: '<div class="rules-box mb-3" style="font-size:.88rem">' +
           'จะย้ายงานที่ <strong>ส่งมอบหรือยกเลิกแล้ว</strong> และปิดงานก่อน ' + App.thaiDate(p.cutoff) +
           ' จำนวน <strong>' + p.count + ' งาน</strong> ไปเก็บในสเปรดชีตแยก คงเหลือในคิวงาน ' + p.remaining + ' งาน<br>' +
           'งานที่ย้ายแล้วยังเปิดดูได้ ผู้ขอยังใช้ลิงก์ติดตามเดิมได้ และแดชบอร์ดยังนับรวม ไฟล์บน Drive ไม่ถูกย้าย</div>' +
-          '<div class="detail-label">ตัวอย่างงานที่จะย้าย</div><ul style="font-size:.83rem">' +
+          '<div class="detail-label">ตัวอย่างงานที่จะย้าย</div><ul style="font-size:.88rem">' +
           p.sample.map(function (x) {
             return '<li>' + App.esc(x.jobId) + ' ' + App.esc(x.projectName) + ' <span class="row-sub d-inline">(ปิด ' +
               App.shortDate(x.closedAt) + ')</span></li>';
@@ -1129,7 +1129,7 @@ var Admin = (function () {
     var config = {
       REVIEW: {
         title: 'ส่งร่างให้ตรวจ',
-        html: '<div class="rules-box mb-3" style="font-size:.83rem">' +
+        html: '<div class="rules-box mb-3" style="font-size:.88rem">' +
           'ตรวจสอบให้แน่ใจว่าลิงก์ด้านล่างชี้ไปยังร่างเวอร์ชันล่าสุด ' +
           'ผู้ขอรับบริการจะได้รับลิงก์นี้ทางอีเมลเพื่อตรวจและแจ้งจุดแก้ไข</div>',
         field: {
@@ -1151,7 +1151,7 @@ var Admin = (function () {
       },
       DELIVERED: {
         title: 'ส่งมอบงาน',
-        html: '<div class="rules-box mb-3" style="font-size:.83rem">' +
+        html: '<div class="rules-box mb-3" style="font-size:.88rem">' +
           'กรุณาอัปโหลดไฟล์ฉบับสมบูรณ์ให้ครบก่อนส่งมอบ ระบบจะส่งลิงก์ไฟล์ทั้งหมดไปยังอีเมลของผู้ขอรับบริการ</div>',
         field: { label: 'ข้อความถึงผู้ขอรับบริการ (ถ้ามี)', type: 'textarea', rows: 3 }
       }
@@ -1465,11 +1465,11 @@ var Admin = (function () {
         '<td><div class="d-flex align-items-center gap-2"><i class="cdot" style="--c:' + d.color + '"></i><div style="min-width:0">' +
           '<div class="fw-semibold">' + App.esc(d.name) + '</div>' +
           '<div class="row-sub mt-0">บนปฏิทิน: ' + App.esc(d.shortName) + (d.email ? ' &middot; ' + App.esc(d.email) : '') + '</div></div></div></td>' +
-        '<td style="font-size:.84rem">' + (d.specialty ? App.esc(d.specialty) : '<span class="row-sub">-</span>') + '</td>' +
+        '<td style="font-size:.88rem">' + (d.specialty ? App.esc(d.specialty) : '<span class="row-sub">-</span>') + '</td>' +
         '<td style="min-width:140px"><div class="mini-bar" style="--c:' + d.color + '"><i style="width:' + Math.min(100, d.loadPct) + '%"></i></div>' +
           '<div class="row-sub mt-1">' + d.activeJobs + ' / ' + d.capacity + ' งาน &middot; ' + App.esc(d.levelLabel) +
           (d.overdue ? ' &middot; <span style="color:var(--danger)">เกินกำหนด ' + d.overdue + '</span>' : '') + '</div></td>' +
-        '<td style="font-size:.82rem;white-space:nowrap">' + state + '</td>' +
+        '<td style="font-size:.88rem;white-space:nowrap">' + state + '</td>' +
         '<td class="text-end" style="white-space:nowrap">' +
           '<button class="btn btn-sm btn-link p-0 me-2" onclick="Admin.editDesigner(\'' + App.esc(d.id) + '\')">แก้ไข</button>' +
           '<button class="btn btn-sm btn-link p-0 text-danger" onclick="Admin.deleteDesigner(\'' + App.esc(d.id) + '\')">ลบ</button></td></tr>';
@@ -1479,7 +1479,7 @@ var Admin = (function () {
         '<div class="fw-semibold"><i class="bi bi-palette me-2" style="color:var(--primary)"></i>ผู้ออกแบบ</div>' +
         '<button class="btn btn-sm btn-ghost" onclick="Admin.editDesigner(\'\')">' +
           '<i class="bi bi-person-plus me-1"></i>เพิ่มผู้ออกแบบ</button></div>' +
-      '<div style="font-size:.85rem;color:var(--text-light)" class="mb-3">' +
+      '<div style="font-size:.88rem;color:var(--text-light)" class="mb-3">' +
         'ผู้ขอเลือกผู้ออกแบบได้เองตอนยื่นคำขอ และเห็นงานในมือของแต่ละคนในคิวงานใต้แบบฟอร์ม ' +
         '(เห็นชื่อ ความถนัด และสีประจำตัว ไม่เห็นอีเมล) ผู้ออกแบบที่ใส่อีเมลไว้จะได้รับแจ้งเมื่อมีงานใหม่ของตัวเอง' +
         (data.unassigned ? '<br>งานที่ยังไม่มอบหมาย <strong>' + data.unassigned + ' งาน</strong>' : '') + '</div>' +
@@ -1488,7 +1488,7 @@ var Admin = (function () {
           '<th>งานในมือ</th><th>สถานะ</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>'
         : '<div class="empty-state py-3"><i class="bi bi-people"></i><p class="mt-2 mb-0" style="font-size:.88rem">' +
           'ยังไม่มีรายชื่อผู้ออกแบบ กด "เพิ่มผู้ออกแบบ" เพื่อให้ผู้ขอเลือกได้</p></div>') +
-      (sugg.length ? '<div class="mt-3" style="font-size:.84rem"><div class="mb-1">ชื่อที่เคยมอบหมายงานแต่ยังไม่อยู่ในรายชื่อ ' +
+      (sugg.length ? '<div class="mt-3" style="font-size:.88rem"><div class="mb-1">ชื่อที่เคยมอบหมายงานแต่ยังไม่อยู่ในรายชื่อ ' +
         'กดเพื่อเพิ่ม งานเดิมจะนับเป็นของคนนั้นทันที</div>' + sugg.map(function (s, i) {
           return '<button class="btn btn-sm btn-ghost me-1 mb-1" onclick="Admin.addSuggestedDesigner(' + i + ')">' +
             '<i class="bi bi-plus-lg me-1"></i>' + App.esc(s.name) + ' <span class="row-sub d-inline">(' + s.jobs + ' งาน)</span></button>';
@@ -1793,7 +1793,7 @@ var Admin = (function () {
       return '<div class="card-soft p-3 p-md-4 h-100"><div class="fw-semibold mb-3">' +
         '<i class="bi ' + icon + ' me-2" style="color:var(--primary)"></i>' + App.esc(title) + '</div>' +
         '<div class="empty-state py-4"><i class="bi bi-bar-chart"></i>' +
-        '<p class="mt-2 mb-0" style="font-size:.85rem">ยังไม่มีข้อมูล</p></div></div>';
+        '<p class="mt-2 mb-0" style="font-size:.88rem">ยังไม่มีข้อมูล</p></div></div>';
     }
     var max = items.reduce(function (m, i) { return Math.max(m, i.count); }, 0) || 1;
     return '<div class="card-soft p-3 p-md-4 h-100">' +
@@ -1816,7 +1816,7 @@ var Admin = (function () {
     }).join('');
     var recent = f.recent.length === 0 ? '<div class="row-sub">ยังไม่มีความเห็นจากผู้ขอ</div>' :
       f.recent.map(function (c) {
-        return '<div class="mb-2 pb-2" style="border-bottom:1px dashed var(--border);font-size:.84rem">' +
+        return '<div class="mb-2 pb-2" style="border-bottom:1px dashed var(--border);font-size:.88rem">' +
           '<div>' + starsHtml(c.rating) + ' <a href="#" onclick="Admin.openJob(\'' + App.esc(c.jobId) + '\');return false">' +
           App.esc(c.jobId) + '</a> <span class="row-sub d-inline">' + App.esc(c.projectName) + '</span></div>' +
           '<div>' + App.nl2br(c.comment) + '</div></div>';
@@ -1854,18 +1854,18 @@ var Admin = (function () {
   function renderDashboard(s, period) {
     var t = s.totals;
     var periodBar = '<div class="d-flex flex-wrap gap-2 align-items-center mb-3">' +
-      '<span style="font-size:.82rem;color:var(--text-light)"><i class="bi bi-calendar3 me-1"></i>ช่วงเวลา</span>' +
+      '<span style="font-size:.88rem;color:var(--text-light)"><i class="bi bi-calendar3 me-1"></i>ช่วงเวลา</span>' +
       dashboardPeriods().map(function (p) {
         return '<button type="button" class="q-chip' + (p.key === period.key ? ' on' : '') + '" ' +
           'onclick="Admin.setDashPeriod(\'' + p.key + '\')">' + App.esc(p.label) + '</button>';
       }).join('') +
-      (period.range.from ? '<span style="font-size:.76rem;color:var(--text-light)">' +
+      (period.range.from ? '<span style="font-size:.82rem;color:var(--text-light)">' +
         App.thaiDate(period.range.from) + ' – ' + App.thaiDate(period.range.to) + '</span>' : '') +
       '</div>';
     var monthMax = s.byMonth.reduce(function (m, x) { return Math.max(m, x.received); }, 0) || 1;
     var monthChart = s.byMonth.length === 0
       ? '<div class="empty-state py-4"><i class="bi bi-calendar3"></i>' +
-        '<p class="mt-2 mb-0" style="font-size:.85rem">ยังไม่มีข้อมูล</p></div>'
+        '<p class="mt-2 mb-0" style="font-size:.88rem">ยังไม่มีข้อมูล</p></div>'
       : '<div class="d-flex align-items-end gap-2" style="height:170px">' +
         s.byMonth.map(function (m) {
           var h = Math.max(4, (m.received / monthMax) * 130);
@@ -1877,10 +1877,10 @@ var Admin = (function () {
               '<div style="width:60%;height:' + hd + 'px;background:var(--primary);border-radius:6px 6px 0 0;' +
                 'position:absolute;bottom:0"></div>' +
             '</div>' +
-            '<div style="font-size:.68rem;color:var(--text-light);margin-top:.3rem">' +
+            '<div style="font-size:.82rem;color:var(--text-light);margin-top:.3rem">' +
               App.esc(m.label) + '</div></div>';
         }).join('') + '</div>' +
-        '<div class="d-flex gap-3 justify-content-center mt-2" style="font-size:.75rem;color:var(--text-light)">' +
+        '<div class="d-flex gap-3 justify-content-center mt-2" style="font-size:.82rem;color:var(--text-light)">' +
         '<span><span style="display:inline-block;width:10px;height:10px;background:#fed7aa;' +
         'border-radius:3px"></span> รับคำขอ</span>' +
         '<span><span style="display:inline-block;width:10px;height:10px;background:var(--primary);' +
@@ -1916,7 +1916,7 @@ var Admin = (function () {
         '<div class="col-lg-6">' + barChart('หน่วยงานที่ใช้บริการมากที่สุด', s.byDepartment, 'bi-building') +
         '</div>' +
       '</div>' +
-      '<div class="text-center mt-3" style="font-size:.76rem;color:var(--text-light)">' +
+      '<div class="text-center mt-3" style="font-size:.82rem;color:var(--text-light)">' +
         'คำนวณเมื่อ ' + App.thaiDate(s.generatedAt, true) + '</div>';
   }
 
@@ -1953,17 +1953,17 @@ var Admin = (function () {
           return '<div class="col-md-6 col-lg-4"><div class="card-soft p-3 h-100">' +
             '<div class="d-flex justify-content-between align-items-start mb-2">' +
               '<span class="badge-soft">' + App.esc(a.jobId) + '</span>' +
-              '<span style="font-size:.72rem;color:var(--text-light)">' +
+              '<span style="font-size:.82rem;color:var(--text-light)">' +
                 App.shortDate(a.deliveredAt) + '</span></div>' +
             '<div style="font-weight:500;font-size:.92rem;margin-bottom:.2rem">' +
               App.esc(a.projectName) + '</div>' +
-            '<div style="font-size:.78rem;color:var(--text-light);margin-bottom:.6rem">' +
+            '<div style="font-size:.84rem;color:var(--text-light);margin-bottom:.6rem">' +
               App.esc(a.department) + '</div>' +
-            '<div style="font-size:.78rem;color:var(--text-light);margin-bottom:.6rem">' +
+            '<div style="font-size:.84rem;color:var(--text-light);margin-bottom:.6rem">' +
               '<i class="bi bi-images me-1"></i>' + App.esc(a.media) + '</div>' +
             a.files.map(function (f) {
               return '<a href="' + App.esc(f.fileUrl) + '" target="_blank" ' +
-                'class="d-block text-truncate" style="font-size:.8rem">' +
+                'class="d-block text-truncate" style="font-size:.84rem">' +
                 '<i class="bi bi-file-earmark me-1"></i>' + App.esc(f.fileName) + '</a>';
             }).join('') +
             '<a href="' + App.esc(a.folderUrl) + '" target="_blank" ' +
@@ -2072,7 +2072,7 @@ var Admin = (function () {
         '<td><span class="badge-soft">' + (u.role === 'admin' ? 'ผู้ดูแลระบบ' : 'เจ้าหน้าที่') + '</span></td>' +
         '<td>' + (u.active ? '<span style="color:var(--success)">ใช้งาน</span>' :
           '<span style="color:var(--text-light)">ปิดใช้งาน</span>') + '</td>' +
-        '<td style="font-size:.78rem;color:var(--text-light)">' +
+        '<td style="font-size:.84rem;color:var(--text-light)">' +
           (u.lastLoginAt ? App.thaiDate(u.lastLoginAt, true) : '-') + '</td>' +
         '<td class="text-end"><button class="btn btn-sm btn-link p-0" ' +
           'onclick="Admin.editUser(\'' + App.esc(u.email) + '\')">แก้ไข</button></td></tr>';
@@ -2103,7 +2103,7 @@ var Admin = (function () {
           'สำหรับฝ่ายสื่อสารองค์กรเท่านั้น ไม่ต้องแจกให้ผู้ขอรับบริการ') +
         linkRow('ฐานข้อมูล Google Sheets', L.spreadsheetUrl, '') +
         linkRow('โฟลเดอร์ไฟล์งานใน Drive', L.driveUrl, '') +
-        '<div class="rules-box" style="font-size:.83rem">' +
+        '<div class="rules-box" style="font-size:.88rem">' +
           '<strong>การเพิ่มบัญชีผู้ใช้ระบบ</strong> ทำได้ที่หัวข้อ ' +
           '<em>บัญชีเจ้าหน้าที่</em> ด้านล่างของหน้านี้เท่านั้น (เฉพาะผู้ดูแลระบบ) ' +
           'ไม่มีลิงก์สมัครสมาชิกสาธารณะ ผู้ขอรับบริการไม่ต้องมีบัญชีก็ใช้งานได้' +
@@ -2262,7 +2262,7 @@ var Admin = (function () {
         'จะลบ <strong>คำขอทั้งหมด</strong> พร้อมชิ้นงาน ไฟล์แนบ ประวัติการแก้ไข ไทม์ไลน์ ' +
         'และย้ายโฟลเดอร์งานทุกโฟลเดอร์ลงถังขยะ จากนั้น<strong>รีเซ็ตเลขที่คำขอกลับเป็น 0001</strong>' +
         '</div>' +
-        '<div class="rules-box mb-3" style="font-size:.83rem">' +
+        '<div class="rules-box mb-3" style="font-size:.88rem">' +
         '<strong>สิ่งที่ไม่ถูกลบ</strong> บัญชีเจ้าหน้าที่ ค่าตั้งค่าระบบ และ API key ยังอยู่ครบ<br>' +
         'เหมาะสำหรับใช้ครั้งเดียวหลังทดลองกรอกข้อมูลเสร็จ ก่อนเปิดใช้งานจริง</div>',
       field: {

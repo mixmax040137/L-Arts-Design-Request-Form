@@ -20,12 +20,16 @@ var Form = (function () {
   var submitKey = '';
   var openedAt = Date.now();
   var submitBody = '';
+  var finished = false;  // ส่งคำขอสำเร็จครบทุกขั้นแล้ว
+  var maxStep = 1;       // ขั้นไกลสุดที่กรอกผ่านแล้ว (ปุ่มไปข้างหน้าของเบราว์เซอร์ข้ามการตรวจข้อมูลไม่ได้)
+  var pickedOnce = false; // เคยเลือกไฟล์แนบไว้ (ไฟล์เก็บในแบบร่างไม่ได้ ต้องเตือนให้เลือกใหม่)
 
   function keyFor(body) {
     if (!submitKey || body !== submitBody) {
       var b = crypto.getRandomValues(new Uint8Array(16));
       submitKey = Array.prototype.map.call(b, function (x) { return ('0' + x.toString(16)).slice(-2); }).join('');
       submitBody = body;
+      saveDraftNow();
     }
     return submitKey;
   }
@@ -43,8 +47,8 @@ var Form = (function () {
         : cfg.departments.map(deptOption).join(''));
 
     document.getElementById('f-channels').innerHTML = cfg.channels.map(function (c, i) {
-      return '<div class="chip" data-ch="' + App.esc(c) + '" onclick="Form.toggleChannel(this)">' +
-        App.esc(c) + '</div>';
+      return '<button type="button" class="chip" role="checkbox" aria-checked="false" data-ch="' + App.esc(c) +
+        '" onclick="Form.toggleChannel(this)">' + App.esc(c) + '</button>';
     }).join('');
 
     document.getElementById('file-hint').textContent =
@@ -64,7 +68,168 @@ var Form = (function () {
     if (items.length === 0) addItem();
     setupDropzone();
     restoreContact();
+    restoreDraft();
     renderDesigners();
+    setupFormEvents();
+  }
+
+  /* --------------------------------------------- แบบร่างในเบราว์เซอร์
+     เก็บในเครื่องของผู้ขอเท่านั้น หายเองใน 7 วันหรือเมื่อส่งสำเร็จ (ประกาศข้อมูลส่วนบุคคลใน Core บอกไว้ตรงกัน) */
+
+  var DRAFT_KEY = 'lartsDesignDraft';
+  var DRAFT_DAYS = 7;
+  var WORK_FIELDS = ['f-project', 'f-event-date', 'f-due-date', 'f-rush', 'f-objective', 'f-audience',
+    'f-keymsg', 'f-mandatory', 'f-ref', 'f-notes'];
+  var CONTACT_IDS = ['f-name', 'f-email', 'f-phone', 'f-line', 'f-dept', 'f-dept-other'];
+  var saveTimer = null;
+
+  /** กรอกรายละเอียดงานไว้บ้างแล้ว (ไม่นับข้อมูลติดต่อที่ระบบเติมให้) */
+  function hasWork() {
+    return channels.length > 0 || !!designerId ||
+      items.some(function (it) { return !!it.mediaType || !!it.note; }) ||
+      WORK_FIELDS.some(function (id) { return !!document.getElementById(id).value.trim(); });
+  }
+
+  function saveDraftNow() {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    if (finished || !cfg) return;
+    var fields = {};
+    var any = hasWork();
+    CONTACT_IDS.concat(WORK_FIELDS).forEach(function (id) {
+      fields[id] = document.getElementById(id).value;
+      if (fields[id].trim()) any = true;
+    });
+    try {
+      if (!any) { localStorage.removeItem(DRAFT_KEY); return; }
+      localStorage.setItem(DRAFT_KEY, JSON.stringify({
+        at: Date.now(), step: step, fields: fields, channels: channels, items: items,
+        designerId: designerId, hadFiles: files.length > 0 || pickedOnce,
+        // กดส่งแล้วเน็ตหลุดและรีเฟรช: ส่งข้อมูลเดิมซ้ำด้วยรหัสเดิม จะได้คำขอใบเดิม ไม่เกิดใบซ้ำ
+        submitKey: submitKey, submitBody: submitBody
+      }));
+    } catch (e) { /* เบราว์เซอร์ไม่ให้เก็บ แบบฟอร์มยังใช้ได้ตามปกติ */ }
+  }
+
+  function saveDraft() {
+    if (!saveTimer) saveTimer = setTimeout(saveDraftNow, 500);
+  }
+
+  function clearDraft() {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    try { localStorage.removeItem(DRAFT_KEY); } catch (e) { /* ไม่บังคับ */ }
+    notice('');
+  }
+
+  function notice(text) {
+    document.getElementById('f-draft-text').textContent = text;
+    document.getElementById('f-draft').classList.toggle('d-none', !text);
+  }
+
+  function restoreDraft() {
+    var d = null;
+    try { d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); } catch (e) { d = null; }
+    if (!d || typeof d !== 'object' || !d.fields || !(Date.now() - d.at < DRAFT_DAYS * 864e5)) {
+      try { localStorage.removeItem(DRAFT_KEY); } catch (e) { /* ไม่บังคับ */ }
+      return;
+    }
+    var dept = d.fields['f-dept'];
+    if ((cfg.departmentAliases || {})[dept]) d.fields['f-dept'] = cfg.departmentAliases[dept];
+    CONTACT_IDS.concat(WORK_FIELDS).forEach(function (id) {
+      if (typeof d.fields[id] === 'string') document.getElementById(id).value = d.fields[id];
+    });
+    fillWork(d.channels, d.items);
+    designerId = typeof d.designerId === 'string' ? d.designerId : null;
+    submitKey = String(d.submitKey || '');
+    submitBody = String(d.submitBody || '');
+    pickedOnce = !!d.hadFiles;
+    onDeptChange();
+    onDueChange();
+    maxStep = Math.min(3, Math.max(1, +d.step || 1));
+    showStep(maxStep, true);
+    if (hasWork()) {
+      document.getElementById('f-remembered').classList.add('d-none');
+      var at = new Date(d.at);
+      notice('กู้คืนข้อมูลที่กรอกค้างไว้เมื่อ ' + App.thaiDate(App.todayStr(Math.round(
+        (new Date(at.getFullYear(), at.getMonth(), at.getDate()) - new Date().setHours(0, 0, 0, 0)) / 864e5))) +
+        ' เวลา ' + ('0' + at.getHours()).slice(-2) + ':' + ('0' + at.getMinutes()).slice(-2) + ' น. กรอกต่อได้เลย' +
+        (d.hadFiles ? ' ไฟล์แนบต้องเลือกใหม่' : ''));
+    }
+  }
+
+  /** เติมช่องทางและชิ้นงานจากแบบร่างหรืองานเดิม ตัดค่าที่ระบบไม่มีแล้วออก */
+  function fillWork(ch, list) {
+    channels = (Array.isArray(ch) ? ch : []).filter(function (c) { return cfg.channels.indexOf(c) >= 0; });
+    document.querySelectorAll('#f-channels .chip').forEach(function (el) {
+      var on = channels.indexOf(el.getAttribute('data-ch')) >= 0;
+      el.classList.toggle('on', on);
+      el.setAttribute('aria-checked', on);
+    });
+    items = (Array.isArray(list) ? list : []).slice(0, 10).map(function (it) {
+      it = it || {};
+      return {
+        id: ++itemSeq, mediaType: mediaOf(it.mediaType) ? it.mediaType : '', size: String(it.size || ''),
+        sizeOther: String(it.sizeOther || ''), mediaOther: String(it.mediaOther || ''),
+        quantity: +it.quantity || 1, note: String(it.note || '')
+      };
+    });
+    if (items.length === 0) addItem(); else renderItems();
+  }
+
+  function mediaOf(key) {
+    return (cfg.mediaTypes || []).filter(function (m) { return m.key === key; })[0] || null;
+  }
+
+  function discardDraft() {
+    App.prompt({ title: 'ล้างข้อมูลที่กรอกไว้', okLabel: 'ล้างและเริ่มใหม่',
+      html: '<p class="mb-0">ข้อมูลที่กรอกในแบบฟอร์มนี้จะหายทั้งหมด และเรียกคืนไม่ได้</p>' }).then(function (ok) {
+      if (ok) reset(false);
+    });
+  }
+
+  function setupFormEvents() {
+    var body = document.getElementById('form-body');
+    function onEdit(e) {
+      if (e.target.classList && e.target.classList.contains('is-invalid')) clearError(e.target);
+      saveDraft();
+    }
+    body.addEventListener('input', onEdit);
+    body.addEventListener('change', onEdit);
+    window.addEventListener('pagehide', function () { if (saveTimer) saveDraftNow(); });
+    // ส่งคำขอค้างอยู่ (ได้เลขที่แล้วแต่ไฟล์ยังไม่ครบ) เตือนก่อนปิดหน้า
+    window.addEventListener('beforeunload', function (e) {
+      if (submitting || (created && !finished)) { e.preventDefault(); e.returnValue = ''; }
+    });
+  }
+
+  /** เติมแบบฟอร์มจากงานเดิม (หน้าติดตาม) วันที่ ผู้ออกแบบ และไฟล์แนบต้องระบุใหม่ */
+  function copyFrom(d) {
+    if (created && !finished) {
+      App.toast('มีคำขอ ' + created.jobId + ' ที่ยังส่งไม่ครบ กรุณาส่งให้เสร็จก่อน', 'err');
+      App.go('form');
+      return;
+    }
+    var ask = !finished && hasWork()
+      ? App.prompt({ title: 'แทนที่ข้อมูลที่กรอกค้างไว้', okLabel: 'ใช้ข้อมูลจาก ' + d.jobId,
+          html: '<p class="mb-0">แบบฟอร์มมีข้อมูลที่กรอกค้างไว้ ข้อมูลนั้นจะถูกแทนที่ด้วยรายละเอียดจากงานเดิม</p>' })
+      : Promise.resolve(true);
+    ask.then(function (ok) {
+      if (!ok) return;
+      reset(false);
+      var map = { 'f-project': 'projectName', 'f-objective': 'objective', 'f-audience': 'targetAudience',
+        'f-keymsg': 'keyMessage', 'f-mandatory': 'mandatoryText', 'f-ref': 'referenceUrl', 'f-notes': 'notes' };
+      Object.keys(map).forEach(function (id) { document.getElementById(id).value = d[map[id]] || ''; });
+      fillWork(d.channels, d.deliverables.map(function (x) {
+        var m = mediaOf(x.mediaType);
+        var known = m && m.sizes.indexOf(x.size) >= 0;
+        return { mediaType: x.mediaType, mediaOther: x.mediaOther, quantity: x.quantity, note: x.note,
+          size: known ? x.size : (m && m.sizes.length ? '__other__' : ''), sizeOther: known ? '' : x.size };
+      }));
+      notice('คัดลอกรายละเอียดจาก ' + d.jobId + ' แล้ว กรุณาระบุวันที่ใหม่ ตรวจข้อความบังคับที่มีวันเวลาเดิม และแนบไฟล์ใหม่');
+      saveDraftNow();
+      App.go('form');
+    });
   }
 
   /* ------------------------------------------------ เลือกผู้ออกแบบ */
@@ -105,6 +270,7 @@ var Form = (function () {
     designerId = id || POOL;
     document.getElementById('f-designer-wrap').classList.remove('dp-invalid');
     renderDesigners();
+    saveDraft();
     Workload.focus(designerId === POOL ? null : designerId);
   }
 
@@ -202,6 +368,9 @@ var Form = (function () {
     var idx = channels.indexOf(name);
     if (idx >= 0) { channels.splice(idx, 1); el.classList.remove('on'); }
     else { channels.push(name); el.classList.add('on'); }
+    el.setAttribute('aria-checked', idx < 0);
+    clearError(document.getElementById('f-channels'));
+    saveDraft();
   }
 
   function onDeptChange() {
@@ -236,12 +405,14 @@ var Form = (function () {
     itemSeq++;
     items.push({ id: itemSeq, mediaType: '', size: '', sizeOther: '', mediaOther: '', quantity: 1, note: '' });
     renderItems();
+    if (items.length > 1) saveDraft();
   }
 
   function removeItem(id) {
     if (items.length <= 1) { App.toast('ต้องมีชิ้นงานอย่างน้อย 1 รายการ', 'err'); return; }
     items = items.filter(function (it) { return it.id !== id; });
     renderItems();
+    saveDraft();
   }
 
   function getItem(id) {
@@ -267,15 +438,15 @@ var Form = (function () {
       var needCustomSize = it.size === '__other__' || (media && sizes.length === 0);
 
       return '' +
-      '<div class="card-soft p-3 mb-2" style="box-shadow:none">' +
+      '<div class="card-soft p-3 mb-2" style="box-shadow:none" id="item-card-' + it.id + '" role="group" aria-label="ชิ้นงานที่ ' + (idx + 1) + '">' +
         '<div class="d-flex justify-content-between align-items-center mb-2">' +
           '<span class="badge-soft">ชิ้นงานที่ ' + (idx + 1) + '</span>' +
           (items.length > 1 ? '<button type="button" class="btn btn-sm btn-link text-danger p-0" ' +
-            'onclick="Form.removeItem(' + it.id + ')"><i class="bi bi-trash"></i></button>' : '') +
+            'aria-label="ลบชิ้นงานที่ ' + (idx + 1) + '" onclick="Form.removeItem(' + it.id + ')"><i class="bi bi-trash"></i></button>' : '') +
         '</div>' +
         '<div class="row g-2">' +
           '<div class="col-md-5">' +
-            '<select class="form-select form-select-sm" onchange="Form.updateItem(' + it.id + ',\'mediaType\',this.value)">' +
+            '<select class="form-select form-select-sm" aria-label="ประเภทสื่อ" onchange="Form.updateItem(' + it.id + ',\'mediaType\',this.value)">' +
               '<option value="">-- เลือกประเภทสื่อ --</option>' +
               cfg.mediaTypes.map(function (m) {
                 return '<option value="' + App.esc(m.key) + '"' +
@@ -283,13 +454,13 @@ var Form = (function () {
               }).join('') +
             '</select>' +
             (it.mediaType === 'other' ?
-              '<input type="text" class="form-control form-control-sm mt-2" placeholder="ระบุประเภทสื่อ" ' +
+              '<input type="text" class="form-control form-control-sm mt-2" placeholder="ระบุประเภทสื่อ" aria-label="ระบุประเภทสื่อ" ' +
               'value="' + App.esc(it.mediaOther) + '" ' +
               'oninput="Form.updateItemQuiet(' + it.id + ',\'mediaOther\',this.value)">' : '') +
           '</div>' +
           '<div class="col-md-4">' +
             (sizes.length > 0 ?
-              '<select class="form-select form-select-sm" onchange="Form.updateItem(' + it.id + ',\'size\',this.value)">' +
+              '<select class="form-select form-select-sm" aria-label="ขนาด" onchange="Form.updateItem(' + it.id + ',\'size\',this.value)">' +
                 '<option value="">-- เลือกขนาด --</option>' +
                 sizes.map(function (s) {
                   return '<option value="' + App.esc(s) + '"' + (s === it.size ? ' selected' : '') + '>' +
@@ -299,29 +470,116 @@ var Form = (function () {
               '</select>' : '') +
             (needCustomSize ?
               '<input type="text" class="form-control form-control-sm' + (sizes.length > 0 ? ' mt-2' : '') +
-              '" placeholder="ระบุขนาด เช่น 100 x 200 ซม." value="' + App.esc(it.sizeOther) + '" ' +
+              '" placeholder="ระบุขนาด เช่น 100 x 200 ซม." aria-label="ระบุขนาด" value="' + App.esc(it.sizeOther) + '" ' +
               'oninput="Form.updateItemQuiet(' + it.id + ',\'sizeOther\',this.value)">' : '') +
           '</div>' +
           '<div class="col-md-3">' +
-            '<input type="number" class="form-control form-control-sm" min="1" max="1000" ' +
+            '<input type="number" class="form-control form-control-sm" aria-label="จำนวน" min="1" max="1000" ' +
             'value="' + (+it.quantity || 1) + '" placeholder="จำนวน" ' +
             'oninput="Form.updateItemQuiet(' + it.id + ',\'quantity\',this.value)">' +
           '</div>' +
           '<div class="col-12">' +
             '<input type="text" class="form-control form-control-sm" maxlength="500" ' +
-            'placeholder="หมายเหตุเฉพาะชิ้นงานนี้ (ถ้ามี)" value="' + App.esc(it.note) + '" ' +
+            'placeholder="หมายเหตุเฉพาะชิ้นงานนี้ (ถ้ามี)" aria-label="หมายเหตุเฉพาะชิ้นงานนี้" value="' + App.esc(it.note) + '" ' +
             'oninput="Form.updateItemQuiet(' + it.id + ',\'note\',this.value)">' +
           '</div>' +
         '</div>' +
       '</div>';
     }).join('');
     document.getElementById('f-items').innerHTML = html;
+    renderHelper();
+  }
+
+  /* ------------------------------ ตัวช่วยกรอกข้อความบังคับตามประเภทสื่อ */
+
+  /** หัวข้อที่ควรมีของสื่อทุกประเภทที่เลือก ไม่ซ้ำกัน (จาก MEDIA_TYPES ใน 00_Config.gs) */
+  function helperFields() {
+    var out = [];
+    items.forEach(function (it) {
+      ((mediaOf(it.mediaType) || {}).fields || []).forEach(function (f) { if (out.indexOf(f) < 0) out.push(f); });
+    });
+    return out;
+  }
+
+  /** บรรทัดของหัวข้อนี้ในช่องข้อความ: null = ไม่มี, value = ข้อความหลังเครื่องหมาย : */
+  function lineOf(label) {
+    var lines = document.getElementById('f-mandatory').value.split('\n');
+    var pos = 0;
+    for (var i = 0; i < lines.length; i++) {
+      var t = lines[i].trim();
+      if (t.indexOf(label + ':') === 0) return { value: t.substring(label.length + 1).trim(), end: pos + lines[i].length };
+      pos += lines[i].length + 1;
+    }
+    return null;
+  }
+
+  function renderHelper() {
+    var box = document.getElementById('f-helper');
+    if (!box) return;
+    var fields = helperFields();
+    var tips = [];
+    items.forEach(function (it) {
+      var m = mediaOf(it.mediaType);
+      if (m && m.tip && !tips.some(function (t) { return t.m === m.label; })) tips.push({ m: m.label, t: m.tip });
+    });
+    if (fields.length === 0) { box.innerHTML = ''; return; }
+    box.innerHTML = '<div class="helper-box"><div class="fw-semibold mb-2">หัวข้อที่มักต้องมีบนชิ้นงานที่เลือก ' +
+        '<span class="fw-normal text-secondary">กดเพื่อเติม แล้วพิมพ์ต่อ</span></div>' +
+      '<div class="d-flex flex-wrap gap-2">' + fields.map(function (f, i) {
+        var line = lineOf(f);
+        var done = line && line.value;
+        return '<button type="button" class="chip-sm' + (done ? ' done' : '') + '" onclick="Form.insertField(' + i + ')">' +
+          '<i class="bi ' + (done ? 'bi-check-lg' : 'bi-plus-lg') + ' me-1"></i>' + App.esc(f) + '</button>';
+      }).join('') +
+      (fields.some(function (f) { return !lineOf(f); }) ? '<button type="button" class="btn btn-link btn-sm" ' +
+        'onclick="Form.insertField(-1)">เติมทุกหัวข้อ</button>' : '') + '</div>' +
+      tips.map(function (t) {
+        return '<div class="mt-2 text-secondary"><i class="bi bi-lightbulb me-1"></i>' + App.esc(t.m) + ': ' + App.esc(t.t) + '</div>';
+      }).join('') + '</div>';
+  }
+
+  /** เติมหัวข้อลงในช่องข้อความ (-1 = ทุกหัวข้อที่ยังไม่มี) แล้ววางเคอร์เซอร์ให้พิมพ์ต่อ */
+  function insertField(i) {
+    var fields = helperFields();
+    var el = document.getElementById('f-mandatory');
+    var event = document.getElementById('f-event-date').value;
+    var todo = i < 0 ? fields : [fields[i]];
+    todo.forEach(function (f) {
+      if (!f || lineOf(f)) return;
+      var line = f + ': ' + (f === 'วันที่จัดงาน' && event ? App.thaiDate(event) : '');
+      var next = el.value.replace(/\n+$/, '') + (el.value.trim() ? '\n' : '') + line;
+      if (next.length <= el.maxLength) el.value = next;
+    });
+    var target = i < 0 ? fields.filter(function (f) { var l = lineOf(f); return l && !l.value; })[0] : fields[i];
+    var at = target ? lineOf(target) : null;
+    renderHelper();
+    el.focus();
+    if (at) el.setSelectionRange(at.end, at.end);
+    saveDraft();
+  }
+
+  /** หัวข้อที่เติมไว้แต่ยังไม่ได้พิมพ์ข้อความ (ไม่ส่งไปกับคำขอ) */
+  function emptyLabels() {
+    var all = [];
+    cfg.mediaTypes.forEach(function (m) { (m.fields || []).forEach(function (f) { if (all.indexOf(f) < 0) all.push(f); }); });
+    return document.getElementById('f-mandatory').value.split('\n').map(function (l) {
+      return l.trim().replace(/\s*:$/, function () { return ':'; });
+    }).filter(function (l) { return l.slice(-1) === ':' && all.indexOf(l.slice(0, -1)) >= 0; })
+      .map(function (l) { return l.slice(0, -1); });
+  }
+
+  function mandatoryValue() {
+    var empty = emptyLabels();
+    return document.getElementById('f-mandatory').value.split('\n').filter(function (l) {
+      return empty.indexOf(l.trim().replace(/\s*:$/, '')) < 0;
+    }).join('\n').trim();
   }
 
   /** อัปเดตค่าโดยไม่ render ใหม่ เพื่อไม่ให้เคอร์เซอร์กระโดด */
   function updateItemQuiet(id, field, value) {
     var it = getItem(id);
     if (it) it[field] = value;
+    clearError(document.getElementById('item-card-' + id));
   }
 
   /* -------------------------------------------------------------- ไฟล์ */
@@ -365,7 +623,9 @@ var Form = (function () {
             type: file.type || 'application/octet-stream',
             dataB64: comma >= 0 ? result.substring(comma + 1) : result
           });
+          pickedOnce = true;
           renderFiles();
+          saveDraft();
         };
         reader.onerror = function () {
           pendingReads--;
@@ -394,17 +654,18 @@ var Form = (function () {
       return '<div class="file-row">' +
         '<i class="bi bi-file-earmark" style="color:var(--primary);font-size:1.1rem"></i>' +
         '<div class="flex-grow-1 text-truncate">' + App.esc(f.name) + '</div>' +
-        '<span class="text-secondary" style="font-size:.78rem">' + App.bytes(f.size) + '</span>' +
+        '<span class="text-secondary" style="font-size:.84rem">' + App.bytes(f.size) + '</span>' +
         '<button type="button" class="btn btn-sm btn-link text-danger p-0 ms-1" ' +
-        'onclick="Form.removeFile(' + i + ')"><i class="bi bi-x-lg"></i></button>' +
+        'aria-label="นำไฟล์ ' + App.esc(f.name) + ' ออก" onclick="Form.removeFile(' + i + ')"><i class="bi bi-x-lg"></i></button>' +
         '</div>';
     }).join('');
   }
 
   /* --------------------------------------------------- การเดินขั้นตอน */
 
-  function showStep(n) {
+  function showStep(n, quiet) {
     step = n;
+    if (n > maxStep) maxStep = n;
     var panels = document.querySelectorAll('#form-body .fstep');
     for (var i = 0; i < panels.length; i++) {
       panels[i].classList.toggle('d-none', +panels[i].getAttribute('data-step') !== n);
@@ -422,105 +683,96 @@ var Form = (function () {
       ? '<i class="bi bi-send"></i>ส่งคำขอ'
       : 'ถัดไป<i class="bi bi-arrow-right"></i>';
     if (n === 3) buildSummary();
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (quiet) return;
+    App.recordStep(n);
+    App.scrollTop();
   }
 
-  function mark(id, bad) {
-    var el = document.getElementById(id);
-    if (el) el.classList.toggle('is-invalid', !!bad);
-    return !bad;
+  /** ไปขั้นตามประวัติของเบราว์เซอร์ */
+  function goStep(n) { showStep(Math.min(n, maxStep), true); }
+
+  /** ข้อความผิดพลาดอยู่ใต้ช่องนั้นจนกว่าจะแก้ ไม่ใช่แค่แจ้งเตือนชั่วคราวที่มุมจอ */
+  function showError(el, msg) {
+    var isField = /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName);
+    var err = document.createElement('div');
+    err.className = 'field-err';
+    err.id = el.id + '-err';
+    err.innerHTML = '<i class="bi bi-exclamation-circle"></i><span>' + App.esc(msg) + '</span>';
+    el.classList.add(isField ? 'is-invalid' : 'group-invalid');
+    if (isField) el.setAttribute('aria-invalid', 'true');
+    el.setAttribute('aria-describedby', err.id);
+    el.insertAdjacentElement(el.classList.contains('card-soft') ? 'beforeend' : 'afterend', err);
   }
 
-  function validateStep(n) {
-    var errors = [];
+  function clearError(el) {
+    var err = el && document.getElementById(el.id + '-err');
+    if (!err) return;
+    err.parentNode.removeChild(err);
+    el.classList.remove('is-invalid', 'group-invalid');
+    el.removeAttribute('aria-invalid');
+    el.removeAttribute('aria-describedby');
+  }
+
+  function validateStep(n, quiet) {
+    var bad = [];
+    // ตรวจใหม่แล้วข้อความแจ้งเตือนของรอบก่อนไม่ต้องค้างซ้อนกัน
+    document.querySelectorAll('#toasts .toast-msg.err').forEach(function (el) { el.remove(); });
+    function val(id) { return document.getElementById(id).value.trim(); }
+    function check(id, ok, msg) {
+      var el = document.getElementById(id);
+      clearError(el);
+      if (!ok) { showError(el, msg); bad.push(el); }
+    }
+
     if (n === 1) {
-      var name = document.getElementById('f-name').value.trim();
-      mark('f-name', name.length < 2);
-      if (name.length < 2) errors.push('กรุณากรอกชื่อ-นามสกุลผู้ประสานงาน');
-
-      var email = document.getElementById('f-email').value.trim();
-      var emailOk = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(email);
-      mark('f-email', !emailOk);
-      if (!emailOk) errors.push('รูปแบบอีเมลไม่ถูกต้อง');
-
-      var phone = document.getElementById('f-phone').value.replace(/[^0-9]/g, '');
-      var phoneOk = !phone || (phone.length >= 9 && phone.length <= 10); // ไม่บังคับ แต่ถ้ากรอกต้องถูกรูปแบบ
-      mark('f-phone', !phoneOk);
-      if (!phoneOk) errors.push('เบอร์โทรศัพท์ต้องมี 9-10 หลัก หรือเว้นว่างไว้');
-
-      var dept = document.getElementById('f-dept').value;
-      mark('f-dept', !dept);
-      if (!dept) errors.push('กรุณาเลือกหน่วยงาน / สาขาวิชา');
-      if (dept === 'อื่น ๆ') {
-        var other = document.getElementById('f-dept-other').value.trim();
-        mark('f-dept-other', !other);
-        if (!other) errors.push('กรุณาระบุชื่อหน่วยงาน');
-      }
+      check('f-name', val('f-name').length >= 2, 'กรุณากรอกชื่อ-นามสกุลผู้ประสานงาน');
+      check('f-email', /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(val('f-email')),
+        val('f-email') ? 'รูปแบบอีเมลไม่ถูกต้อง ตัวอย่าง user@arts.tu.ac.th' : 'กรุณากรอกอีเมล ระบบใช้ส่งเลขที่คำขอ');
+      var phone = val('f-phone').replace(/[^0-9]/g, '');
+      // ไม่บังคับ แต่ถ้ากรอกต้องถูกรูปแบบ
+      check('f-phone', !phone || (phone.length >= 9 && phone.length <= 10), 'เบอร์โทรศัพท์ต้องมี 9-10 หลัก หรือเว้นว่างไว้');
+      check('f-dept', !!val('f-dept'), 'กรุณาเลือกหน่วยงาน / สาขาวิชา');
+      check('f-dept-other', val('f-dept') !== 'อื่น ๆ' || !!val('f-dept-other'), 'กรุณาระบุชื่อหน่วยงาน');
     }
 
     if (n === 2) {
-      var project = document.getElementById('f-project').value.trim();
-      mark('f-project', project.length < 3);
-      if (project.length < 3) errors.push('กรุณากรอกชื่อโครงการหรือกิจกรรม');
-
-      var due = document.getElementById('f-due-date').value;
-      var dueOk = !!due && App.daysUntil(due) >= 0;
-      mark('f-due-date', !dueOk);
-      if (!dueOk) errors.push('กรุณาเลือกวันที่ต้องการใช้งานเป็นวันที่ในอนาคต');
-
-      if (due && App.daysUntil(due) >= 0 && App.daysUntil(due) < cfg.settings.minLeadDays) {
-        var rush = document.getElementById('f-rush').value.trim();
-        mark('f-rush', !rush);
-        if (!rush) errors.push('กำหนดส่งน้อยกว่า ' + cfg.settings.minLeadDays +
-          ' วัน กรุณาระบุเหตุผลความจำเป็นเร่งด่วน');
-      }
-
-      var objective = document.getElementById('f-objective').value.trim();
-      mark('f-objective', objective.length < 10);
-      if (objective.length < 10) errors.push('กรุณาระบุวัตถุประสงค์อย่างน้อย 10 ตัวอักษร');
-
-      var audience = document.getElementById('f-audience').value.trim();
-      mark('f-audience', audience.length < 2);
-      if (audience.length < 2) errors.push('กรุณาระบุกลุ่มเป้าหมาย');
-
-      var keymsg = document.getElementById('f-keymsg').value.trim();
-      mark('f-keymsg', keymsg.length < 5);
-      if (keymsg.length < 5) errors.push('กรุณาระบุข้อความหลักที่ต้องการสื่อ');
-
-      if (channels.length === 0) errors.push('กรุณาเลือกช่องทางเผยแพร่อย่างน้อย 1 ช่องทาง');
-
-      var ref = document.getElementById('f-ref').value.trim();
-      if (ref && !/^https?:\/\//i.test(ref)) {
-        mark('f-ref', true);
-        errors.push('ลิงก์ตัวอย่างอ้างอิงต้องขึ้นต้นด้วย http:// หรือ https://');
-      } else { mark('f-ref', false); }
-
-      var itemErrors = 0;
-      for (var i = 0; i < items.length; i++) {
-        var it = items[i];
-        if (!it.mediaType) { itemErrors++; continue; }
-        if (it.mediaType === 'other' && !String(it.mediaOther).trim()) itemErrors++;
+      check('f-project', val('f-project').length >= 3, 'กรุณากรอกชื่อโครงการหรือกิจกรรม');
+      var due = val('f-due-date');
+      var left = due ? App.daysUntil(due) : -1;
+      check('f-due-date', left >= 0, due ? 'วันที่ผ่านมาแล้ว กรุณาเลือกวันที่ในอนาคต' : 'กรุณาเลือกวันที่ต้องการใช้งาน');
+      check('f-rush', left < 0 || left >= cfg.settings.minLeadDays || !!val('f-rush'),
+        'กำหนดส่งน้อยกว่า ' + cfg.settings.minLeadDays + ' วัน กรุณาระบุเหตุผลความจำเป็นเร่งด่วน');
+      check('f-objective', val('f-objective').length >= 10, 'กรุณาระบุวัตถุประสงค์อย่างน้อย 10 ตัวอักษร');
+      check('f-audience', val('f-audience').length >= 2, 'กรุณาระบุกลุ่มเป้าหมาย');
+      check('f-keymsg', val('f-keymsg').length >= 5, 'กรุณาระบุข้อความหลักอย่างน้อย 5 ตัวอักษร');
+      check('f-channels', channels.length > 0, 'กรุณาเลือกช่องทางเผยแพร่อย่างน้อย 1 ช่องทาง');
+      items.forEach(function (it) {
         var size = it.size === '__other__' || !it.size ? String(it.sizeOther).trim() : it.size;
-        if (!size) itemErrors++;
-      }
-      if (itemErrors > 0) errors.push('กรุณาเลือกประเภทสื่อและระบุขนาดให้ครบทุกรายการชิ้นงาน');
-
+        var msg = !it.mediaType ? 'กรุณาเลือกประเภทสื่อ'
+          : (it.mediaType === 'other' && !String(it.mediaOther).trim() ? 'กรุณาระบุประเภทสื่อ'
+            : (!size ? 'กรุณาเลือกหรือระบุขนาด' : ''));
+        check('item-card-' + it.id, !msg, msg);
+      });
       var noDesigner = designerMissing();
       document.getElementById('f-designer-wrap').classList.toggle('dp-invalid', noDesigner);
-      if (noDesigner) errors.push('กรุณาเลือกผู้ออกแบบที่ต้องการ หรือเลือก "ให้ฝ่ายฯ จัดสรรให้" ถ้ายังไม่แน่ใจ');
+      if (noDesigner) bad.push(document.getElementById('f-designers'));
+      check('f-ref', !val('f-ref') || /^https?:\/\//i.test(val('f-ref')), 'ลิงก์ต้องขึ้นต้นด้วย http:// หรือ https://');
     }
 
     if (n === 3) {
-      if (!document.getElementById('f-accept').checked) {
-        errors.push('กรุณายอมรับเงื่อนไขการให้บริการก่อนส่งคำขอ');
-      }
+      check('f-accept', document.getElementById('f-accept').checked, 'กรุณายอมรับเงื่อนไขการให้บริการก่อนส่งคำขอ');
     }
 
-    if (errors.length > 0) {
-      App.toast(errors.join('\n'), 'err');
-      return false;
-    }
-    return true;
+    if (bad.length === 0) return true;
+    if (quiet) return false;
+    // พาไปช่องแรกที่ต้องแก้ แล้วพิมพ์ได้ทันที
+    var first = bad[0];
+    var target = /^(INPUT|SELECT|TEXTAREA)$/.test(first.tagName) ? first
+      : first.querySelector('select, input, button:not(:disabled)') || first;
+    target.focus({ preventScroll: true });
+    first.scrollIntoView({ block: 'center' });
+    App.toast('ยังมี ' + bad.length + ' จุดที่ต้องกรอกหรือแก้ไข ดูข้อความสีแดงใต้แต่ละช่อง', 'err');
+    return false;
   }
 
   function buildSummary() {
@@ -542,15 +794,21 @@ var Form = (function () {
           return '';
         })();
         var size = (it.size === '__other__' || !it.size) ? it.sizeOther : it.size;
-        return label + ' (' + size + ') x ' + (+it.quantity || 1);
+        return App.esc(label + ' (' + size + ') x ' + (+it.quantity || 1));
       }).join('<br>')],
+      ['ข้อความบังคับ', mandatoryValue() || 'ไม่ได้ระบุ'],
       ['ผู้ออกแบบ', designerLabel()],
       ['ไฟล์แนบ', files.length > 0 ? files.length + ' ไฟล์' : 'ไม่มีไฟล์แนบ']
     ];
+    var empty = emptyLabels();
     document.getElementById('f-summary').innerHTML = rows.map(function (r) {
       return '<div class="row g-1"><div class="col-4 col-md-3 text-secondary">' + App.esc(r[0]) +
-        '</div><div class="col-8 col-md-9">' + (r[0] === 'ชิ้นงาน' ? r[1] : App.esc(r[1])) + '</div></div>';
-    }).join('');
+        '</div><div class="col-8 col-md-9">' + (r[0] === 'ชิ้นงาน' ? r[1] : App.nl2br(r[1])) + '</div></div>';
+    }).join('') +
+      (empty.length ? '<div class="notice-warn mt-2">หัวข้อที่ยังไม่ได้พิมพ์ข้อความและจะไม่ถูกส่ง: ' +
+        App.esc(empty.join(', ')) + ' กดย้อนกลับเพื่อเติมได้</div>'
+        : (!mandatoryValue() && helperFields().length ? '<div class="notice-warn mt-2">ยังไม่มีข้อความบังคับ ' +
+          'เช่น ' + App.esc(helperFields().slice(0, 3).join(' ')) + ' หากชิ้นงานต้องมีข้อความเหล่านี้ กดย้อนกลับเพื่อเติมได้</div>' : ''));
   }
 
   function next() {
@@ -565,7 +823,7 @@ var Form = (function () {
   }
 
   function back() {
-    if (step > 1) showStep(step - 1);
+    if (step > 1 && !App.backStep(step - 1)) showStep(step - 1);
   }
 
   function buildPayload() {
@@ -584,7 +842,7 @@ var Form = (function () {
       objective: document.getElementById('f-objective').value.trim(),
       targetAudience: document.getElementById('f-audience').value.trim(),
       keyMessage: document.getElementById('f-keymsg').value.trim(),
-      mandatoryText: document.getElementById('f-mandatory').value.trim(),
+      mandatoryText: mandatoryValue(),
       referenceUrl: document.getElementById('f-ref').value.trim(),
       notes: document.getElementById('f-notes').value.trim(),
       channels: channels.slice(),
@@ -607,6 +865,13 @@ var Form = (function () {
     if (submitting) return;
     if (pendingReads > 0) {
       App.toast('ระบบกำลังอ่านไฟล์แนบอยู่ กรุณารอสักครู่แล้วกดส่งใหม่อีกครั้ง', 'err');
+      return;
+    }
+    // แบบร่างที่กู้คืนอาจมีวันที่ที่ผ่านไปแล้วหรือผู้ออกแบบที่งดรับงาน จึงตรวจทุกขั้นก่อนส่ง
+    for (var s = 1; s <= 2; s++) {
+      if (validateStep(s, true)) continue;
+      showStep(s);
+      validateStep(s);
       return;
     }
     submitting = true;
@@ -663,6 +928,8 @@ var Form = (function () {
   }
 
   function showDone() {
+    finished = true;
+    clearDraft();
     document.getElementById('done-jobid').textContent = created.jobId;
     showOnly('form-done');
     Workload.load(true);
@@ -675,7 +942,7 @@ var Form = (function () {
       ? '<div class="fw-semibold mb-1">ไฟล์ที่ยังส่งไม่สำเร็จ ' + failed.length + ' ไฟล์</div><ul class="mb-2">' +
         failed.map(function (x) {
           return '<li style="overflow-wrap:anywhere">' + App.esc(x.name) +
-            '<div class="text-secondary" style="font-size:.84rem">' + App.esc(x.error) + '</div></li>';
+            '<div class="text-secondary" style="font-size:.88rem">' + App.esc(x.error) + '</div></li>';
         }).join('') + '</ul><div>กดลองส่งอีกครั้ง ไฟล์ที่ส่งสำเร็จแล้วจะไม่ถูกส่งซ้ำ</div>'
       : '<div>' + App.esc(err ? err.message : '') + '</div><div>ข้อมูลและไฟล์แนบบันทึกครบแล้ว เหลือยืนยันคำขอ กดลองส่งอีกครั้งได้เลย</div>';
     document.getElementById('pending-skip').classList.toggle('d-none', failed.length === 0);
@@ -724,8 +991,14 @@ var Form = (function () {
       'f-due-date', 'f-rush', 'f-objective', 'f-audience', 'f-keymsg', 'f-mandatory',
       'f-ref', 'f-notes'].forEach(function (id) {
         var el = document.getElementById(id);
-        if (el) { el.value = ''; el.classList.remove('is-invalid'); }
+        if (el) { el.value = ''; clearError(el); }
       });
+    clearDraft();
+    ['f-dept', 'f-accept', 'f-channels'].forEach(function (id) { clearError(document.getElementById(id)); });
+    finished = false;
+    maxStep = 1;
+    pickedOnce = false;
+    openedAt = Date.now();
     document.getElementById('f-dept').value = '';
     document.getElementById('f-accept').checked = false;
     document.getElementById('f-dept-other-wrap').style.display = 'none';
@@ -733,7 +1006,7 @@ var Form = (function () {
     document.getElementById('f-due-hint').textContent = '';
     channels = [];
     var chips = document.querySelectorAll('#f-channels .chip');
-    for (var i = 0; i < chips.length; i++) chips[i].classList.remove('on');
+    for (var i = 0; i < chips.length; i++) { chips[i].classList.remove('on'); chips[i].setAttribute('aria-checked', 'false'); }
     items = [];
     itemSeq = 0;
     addItem();
@@ -742,13 +1015,14 @@ var Form = (function () {
     renderFiles();
     created = null;
     submitKey = '';
+    submitBody = '';
     designerId = null;
     document.getElementById('f-designer-wrap').classList.remove('dp-invalid');
     renderDesigners();
     Workload.focus(null);
     showOnly('form-body');
     restoreContact();
-    showStep(1);
+    showStep(1, true);
     if (goToForm) App.go('form');
   }
 
@@ -759,7 +1033,9 @@ var Form = (function () {
   }
 
   return {
-    init: init, next: next, back: back, addItem: addItem, removeItem: removeItem,
+    init: init, goStep: goStep, getStep: function () { return step; }, isFinished: function () { return finished; },
+    copyFrom: copyFrom, discardDraft: discardDraft, insertField: insertField, onMandatory: renderHelper,
+    next: next, back: back, addItem: addItem, removeItem: removeItem,
     updateItem: updateItem, updateItemQuiet: updateItemQuiet, toggleChannel: toggleChannel,
     onDeptChange: onDeptChange, onDueChange: onDueChange, pickFiles: pickFiles,
     removeFile: removeFile, reset: reset, goTrackResult: goTrackResult, retry: retry,
@@ -933,7 +1209,7 @@ var Workload = (function () {
       }
     }
     return '<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">' +
-        '<div class="d-flex align-items-center gap-2">' +
+        '<div class="d-flex flex-wrap align-items-center gap-2">' +
           '<button type="button" class="btn btn-sm btn-ghost px-2" onclick="Workload.move(-1)" aria-label="เดือนก่อน"><i class="bi bi-chevron-left"></i></button>' +
           '<div class="fw-semibold" style="min-width:140px;text-align:center">' + TH_MONTHS[m] + ' ' + (y + 543) + '</div>' +
           '<button type="button" class="btn btn-sm btn-ghost px-2" onclick="Workload.move(1)" aria-label="เดือนถัดไป"><i class="bi bi-chevron-right"></i></button>' +

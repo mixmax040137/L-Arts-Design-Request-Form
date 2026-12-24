@@ -3600,6 +3600,133 @@ group('31. เลือกผู้ออกแบบและคิวงาน
   });
 }
 
+group('32. จำเลขที่คำขอไม่ได้ ยื่นจากงานเดิม และลืมรหัสผ่าน');
+{
+  const loginAdmin = (app) => app.ctx.login_('pr@arts.tu.ac.th', 'SuperSecret123').token;
+  const submit = (app, over) => {
+    const job = app.ctx.createRequest_(samplePayload(over || {}));
+    app.ctx.finalizeRequest_(job.jobId);
+    return job;
+  };
+  const urlIn = (mail, page) => {
+    const m = mail.htmlBody.replace(/&amp;/g, '&').match(new RegExp('[?]page=' + page + '[^"]*'));
+    return m ? Object.fromEntries(new URLSearchParams(m[0])) : null;
+  };
+  const mailTo = (app, re) => app.state.outbox.filter((m) => re.test(m.subject));
+
+  test('ขอรายการคำขอ: ส่งไปที่อีเมลผู้ยื่นเท่านั้น พร้อมลิงก์ที่เปิดได้จริง และหน้าเว็บตอบเหมือนกันทุกอีเมล', () => {
+    const app = bootstrapApp();
+    const a = submit(app, { projectName: '<b>งานหนึ่ง</b>' });
+    const b = submit(app, { projectName: 'งานสอง' });
+    submit(app, { projectName: 'ของคนอื่น', requesterEmail: 'other@arts.tu.ac.th' });
+    const owner = app.ctx.getRequest_(a.jobId).requesterEmail;
+    app.state.outbox.length = 0;
+    const hit = app.ctx.apiFindRequests(' ' + owner.toUpperCase() + ' ');
+    const miss = app.ctx.apiFindRequests('nobody@arts.tu.ac.th');
+    assertEqual(JSON.stringify(hit), JSON.stringify(miss), 'ต้องเดาไม่ได้ว่าอีเมลใดเคยยื่น');
+    assertEqual(app.state.outbox.length, 1);
+    const mail = app.state.outbox[0];
+    assertEqual(String(mail.to).toLowerCase(), owner.toLowerCase());
+    assert(mail.htmlBody.indexOf(a.jobId) >= 0 && mail.htmlBody.indexOf(b.jobId) >= 0);
+    assert(mail.htmlBody.indexOf('ของคนอื่น') < 0);
+    assert(mail.htmlBody.indexOf('<b>งานหนึ่ง') < 0, 'ต้อง escape ชื่อโครงการ');
+    const link = urlIn(mail, 'track');
+    assertEqual(app.ctx.apiTrack(link.job, '', link.t).ok, true);
+  });
+
+  test('ขอรายการคำขอหรือลิงก์รหัสผ่านถี่เกินไปถูกจำกัด ทั้งอีเมลที่มีและไม่มีในระบบ', () => {
+    const app = bootstrapApp();
+    ['apiFindRequests', 'apiForgotPassword'].forEach((fn) => ['pr@arts.tu.ac.th', 'nobody@arts.tu.ac.th'].forEach((mail) => {
+      for (let i = 0; i < 3; i++) assertEqual(app.ctx[fn](mail).ok, true);
+      const r = app.ctx[fn](mail);
+      assertEqual(r.ok, false);
+      assert(/หนึ่งชั่วโมง/.test(r.error), r.error);
+    }));
+    assertEqual(app.ctx.apiFindRequests('ไม่ใช่อีเมล').ok, false);
+    assertEqual(app.ctx.apiForgotPassword('').ok, false);
+  });
+
+  test('คัดลอกงานเดิม: ได้รายละเอียดงาน ไม่ได้ข้อมูลติดต่อ และต้องมีสิทธิ์', () => {
+    const app = bootstrapApp();
+    const j = submit(app);
+    const req = app.ctx.getRequest_(j.jobId);
+    const d = app.ctx.apiCopyRequest(j.jobId, '', j.trackToken).data;
+    assertEqual(d.projectName, req.projectName);
+    assertEqual(d.deliverables.length, app.ctx.getRequestFull_(j.jobId).deliverables.length);
+    assert(Array.isArray(d.channels) && d.channels.length > 0);
+    const keys = Object.keys(d).join(',');
+    assert(!/requester|phone|line|department|dueDate|eventDate|assigned|brief|folder/i.test(keys), keys);
+    assertEqual(app.ctx.apiCopyRequest(j.jobId, req.requesterEmail, '').ok, true);
+    assertEqual(app.ctx.apiCopyRequest(j.jobId, 'x@arts.tu.ac.th', 'abc').ok, false);
+    assertEqual(app.ctx.apiCopyRequest(j.jobId, '', '').error, app.ctx.apiCopyRequest('DR-2569-9999', '', '').error);
+  });
+
+  test('ลืมรหัสผ่าน: ลิงก์ตั้งรหัสใหม่ได้ครั้งเดียว เข้าด้วยรหัสเก่าไม่ได้ และเซสชันเดิมหลุด', () => {
+    const app = bootstrapApp();
+    const old = loginAdmin(app);
+    app.state.outbox.length = 0;
+    app.ctx.apiForgotPassword('pr@arts.tu.ac.th');
+    const link = urlIn(mailTo(app, /ตั้งรหัสผ่านใหม่/)[0], 'reset');
+    // ค่าต้องผ่านตัวกรองพารามิเตอร์ของ doGet โดยไม่ถูกตัด
+    app.ctx.doGet({ parameter: { page: 'reset', t: link.t } });
+    const boot = JSON.parse(app.state.lastTemplate.boot);
+    assertEqual(boot.page, 'reset');
+    assertEqual(boot.trackToken, link.t);
+    assertEqual(app.ctx.apiResetPassword(link.t, 'short').ok, false);
+    const res = app.ctx.apiResetPassword(link.t, 'NewSecret456');
+    assertEqual(res.ok, true, res.error);
+    assertEqual(app.ctx.apiResetPassword(link.t, 'Another789x').ok, false, 'ใช้ซ้ำไม่ได้');
+    assertEqual(app.ctx.apiLogin('pr@arts.tu.ac.th', 'NewSecret456').ok, true);
+    assertEqual(app.ctx.apiLogin('pr@arts.tu.ac.th', 'SuperSecret123').ok, false);
+    assertEqual(app.ctx.apiAdminList(old, {}).code, 'AUTH');
+    assertEqual(mailTo(app, /เปลี่ยนรหัสผ่านแล้ว/).length, 1);
+  });
+
+  test('ลืมรหัสผ่าน: ลิงก์หมดอายุ แก้เวลา หรือใช้ token ชนิดอื่นแทนไม่ได้ และบัญชีที่ปิดไม่ได้รับลิงก์', () => {
+    const app = bootstrapApp();
+    const token = loginAdmin(app);
+    const user = app.ctx.findBy_('Users', 'email', 'pr@arts.tu.ac.th');
+    const sig = (exp) => exp.toString(36) + '-' + app.ctx.resetSignature_(user, exp);
+    const now = Date.now();
+    const bad = [sig(now - 1000), (now + 9e9).toString(36) + sig(now + 60000).slice(8), token, '', '-', 'zz-', null,
+      now.toString(36) + '-' + 'A'.repeat(43)];
+    bad.forEach((t) => assertEqual(app.ctx.apiResetPassword(t, 'NewSecret456').ok, false, String(t)));
+    assertEqual(app.ctx.apiVerifySession(sig(now + 60000)).ok, false, 'ลิงก์ตั้งรหัสใช้เข้าสู่ระบบไม่ได้');
+    app.ctx.apiAdminSaveUser(token, { email: 'off@arts.tu.ac.th', name: 'ปิดแล้ว', role: 'staff', password: 'Password123' });
+    app.ctx.apiAdminSaveUser(token, { email: 'off@arts.tu.ac.th', name: 'ปิดแล้ว', role: 'staff', active: false });
+    app.state.outbox.length = 0;
+    assertEqual(app.ctx.apiForgotPassword('off@arts.tu.ac.th').ok, true);
+    assertEqual(app.state.outbox.length, 0);
+  });
+
+  test('ตั้งรหัสใหม่แล้วเข้าได้ทันทีแม้ถูกล็อกจากการกรอกผิดหลายครั้ง', () => {
+    const app = bootstrapApp();
+    for (let i = 0; i < 6; i++) app.ctx.apiLogin('pr@arts.tu.ac.th', 'ผิดแน่นอน');
+    app.ctx.apiForgotPassword('pr@arts.tu.ac.th');
+    const link = urlIn(mailTo(app, /ตั้งรหัสผ่านใหม่/)[0], 'reset');
+    app.ctx.apiResetPassword(link.t, 'NewSecret456');
+    assertEqual(app.ctx.apiLogin('pr@arts.tu.ac.th', 'NewSecret456').ok, true);
+  });
+
+  test('ทุกประเภทสื่อมีหัวข้อช่วยกรอก ไม่ซ้ำ และไม่มีเครื่องหมาย : ในชื่อ', () => {
+    const app = bootstrapApp();
+    app.ctx.apiBootstrap().data.mediaTypes.forEach((m) => {
+      assert(m.fields && m.fields.length > 0, m.key);
+      assertEqual(new Set(m.fields).size, m.fields.length, m.key);
+      m.fields.forEach((f) => assert(f.indexOf(':') < 0 && f === f.trim(), f));
+    });
+  });
+
+  test('ป้ายชื่อช่องกรอกในหน้าเว็บผูกกับช่องจริงทุกช่อง (โปรแกรมอ่านหน้าจอ)', () => {
+    const page = fs.readFileSync(path.join(SRC_DIR, 'page_App.html'), 'utf8');
+    assert(!/<label class="form-label[^"]*">/.test(page), 'มีป้ายชื่อที่ไม่มี for');
+    (page.match(/<label [^>]*for="([^"]+)"/g) || []).forEach((x) => {
+      const id = x.match(/for="([^"]+)"/)[1];
+      assert(page.indexOf('id="' + id + '"') >= 0, id);
+    });
+  });
+}
+
 /* ==========================================================================
    สรุปผล
    ========================================================================== */

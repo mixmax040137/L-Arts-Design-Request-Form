@@ -31,7 +31,7 @@ function doGet(e) {
   if (page === 'failover') return bridgeFailoverPage_();
   if (isBackupMode_()) return bridgeRedirectPage_(params);
 
-  var allowedPages = ['home', 'form', 'track', 'login', 'admin', 'setup', 'resources'];
+  var allowedPages = ['home', 'form', 'track', 'login', 'admin', 'setup', 'resources', 'reset'];
   if (allowedPages.indexOf(page) < 0) page = 'home';
 
   // ติดตั้งระบบให้อัตโนมัติเมื่อเปิดเว็บแอปครั้งแรก
@@ -227,6 +227,16 @@ function apiTrack(jobId, email, token) {
   });
 }
 
+/** ผู้ขอจำเลขที่คำขอไม่ได้: ส่งรายการพร้อมลิงก์ไปที่อีเมลนั้น (ไม่แสดงบนหน้าเว็บ) */
+function apiFindRequests(email) {
+  return respond_(function () { return mailMyRequests_(email); });
+}
+
+/** รายละเอียดงานเดิมสำหรับยื่นคำขอใหม่ */
+function apiCopyRequest(jobId, email, token) {
+  return respond_(function () { return copyRequest_(jobId, email, token); });
+}
+
 /** ผู้ขอรับบริการส่งคำขอแก้ไข */
 function apiRequestRevision(jobId, email, token, comment) {
   return respond_(function () {
@@ -254,6 +264,16 @@ function apiLogin(email, password) {
   return respond_(function () {
     return login_(email, password);
   });
+}
+
+/** ลืมรหัสผ่าน: ส่งลิงก์ตั้งรหัสใหม่ไปที่อีเมลของบัญชี */
+function apiForgotPassword(email) {
+  return respond_(function () { return forgotPassword_(email); });
+}
+
+/** ตั้งรหัสผ่านใหม่จากลิงก์ในอีเมล */
+function apiResetPassword(resetToken, newPassword) {
+  return respond_(function () { return resetPassword_(resetToken, newPassword); });
 }
 
 function apiVerifySession(token) {

@@ -90,7 +90,7 @@ function emailShell_(headline, subline, bodyHtml, ctaLabel, ctaUrl) {
     '<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" ' +
       'style="max-width:620px;margin:0 auto;background:#ffffff;border-radius:18px;overflow:hidden;' +
       'border:1px solid ' + BRAND.border + ';">' +
-      '<tr><td style="background:linear-gradient(135deg,' + BRAND.primary + ' 0%,' + BRAND.accent + ' 100%);' +
+      '<tr><td style="background:' + BRAND.primary + ';' +
         'padding:28px 32px;color:#ffffff;">' +
         '<div style="font-size:20px;font-weight:700;line-height:1.4;">' + escapeHtml_(headline) + '</div>' +
         '<div style="font-size:13px;opacity:.92;margin-top:6px;">' + escapeHtml_(subline) + '</div>' +
@@ -149,6 +149,45 @@ function deliverablesHtml_(jobId) {
 }
 
 /* -------------------------------------------------------- อีเมลถึงผู้ขอ */
+
+/** รายการคำขอทั้งหมดของอีเมลนี้ พร้อมลิงก์ติดตามแต่ละใบ (ผู้ขอจำเลขที่คำขอไม่ได้) */
+function sendMyRequestsEmail_(email, rows, total) {
+  var list = rows.map(function (r) {
+    var url = buildTrackUrl_(r);
+    return '<div style="border:1px solid ' + BRAND.border + ';border-radius:12px;padding:12px 16px;margin-bottom:10px;">' +
+      '<div style="font-weight:700;color:' + BRAND.primary + ';">' + escapeHtml_(r.jobId) + '</div>' +
+      '<div>' + escapeHtml_(truncate_(r.projectName, 120)) + '</div>' +
+      '<div style="font-size:13px;color:' + BRAND.textLight + ';">' + escapeHtml_(statusInfo_(r.status).label) +
+      ' &middot; กำหนดใช้งาน ' + escapeHtml_(formatThaiDate_(r.dueDate)) + '</div>' +
+      (url ? '<a href="' + escapeHtml_(url) + '" style="color:' + BRAND.primary + ';font-weight:600;">เปิดหน้าติดตามงานนี้</a>' : '') +
+      '</div>';
+  }).join('');
+  return sendMail_(email, 'รายการคำขอออกแบบของท่าน',
+    emailShell_('รายการคำขอของท่าน', APP.ORG,
+      '<p>มีผู้ขอดูรายการคำขอที่ยื่นด้วยอีเมลนี้ พบ ' + total + ' รายการ' +
+      (total > rows.length ? ' แสดง ' + rows.length + ' รายการล่าสุด' : '') + '</p>' + list +
+      '<p style="font-size:13px;color:' + BRAND.textLight + ';">หากท่านไม่ได้เป็นผู้ขอ ไม่ต้องดำเนินการใด ๆ ' +
+      'และกรุณาอย่าส่งต่ออีเมลนี้ เพราะผู้ที่มีลิงก์เปิดดูงานได้</p>', '', ''));
+}
+
+/** ลิงก์ตั้งรหัสผ่านใหม่ของเจ้าหน้าที่ */
+function sendPasswordResetEmail_(user, url) {
+  return sendMail_(user.email, 'ตั้งรหัสผ่านใหม่ — ' + APP.NAME,
+    emailShell_('ตั้งรหัสผ่านใหม่', APP.ORG,
+      '<p>เรียน คุณ' + escapeHtml_(user.name) + '</p>' +
+      '<p>มีการขอตั้งรหัสผ่านใหม่สำหรับบัญชีเจ้าหน้าที่ของท่าน กดปุ่มด้านล่างภายใน 30 นาที ลิงก์ใช้ได้ครั้งเดียว</p>' +
+      '<p>หากท่านไม่ได้เป็นผู้ขอ ไม่ต้องดำเนินการใด ๆ รหัสผ่านเดิมยังใช้ได้ตามปกติ และห้ามส่งต่อลิงก์นี้ให้ผู้อื่น</p>',
+      'ตั้งรหัสผ่านใหม่', url));
+}
+
+/** แจ้งเจ้าของบัญชีเมื่อรหัสผ่านถูกเปลี่ยนผ่านลิงก์ในอีเมล */
+function sendPasswordChangedEmail_(user) {
+  return sendMail_(user.email, 'เปลี่ยนรหัสผ่านแล้ว — ' + APP.NAME,
+    emailShell_('เปลี่ยนรหัสผ่านแล้ว', APP.ORG,
+      '<p>เรียน คุณ' + escapeHtml_(user.name) + '</p>' +
+      '<p>รหัสผ่านบัญชีเจ้าหน้าที่ของท่านถูกเปลี่ยนเมื่อ ' + escapeHtml_(formatThaiDate_(nowIso_(), true)) + '</p>' +
+      '<p>หากท่านไม่ได้เป็นผู้เปลี่ยน กรุณากด "ลืมรหัสผ่าน" เพื่อตั้งรหัสใหม่ทันที และแจ้งผู้ดูแลระบบ</p>', '', ''));
+}
 
 /** อีเมลยืนยันการรับคำขอ พร้อมเลขที่งานและลิงก์ติดตาม */
 function sendConfirmationEmail_(req) {

@@ -26,7 +26,7 @@ var APP = {
   SHORT_NAME: 'L-Arts Design Request',
   ORG: 'ฝ่ายสื่อสารองค์กร คณะศิลปศาสตร์ มหาวิทยาลัยธรรมศาสตร์',
   ORG_SHORT: 'คณะศิลปศาสตร์ มธ.',
-  VERSION: '1.3.0',
+  VERSION: '1.4.0',
   TIMEZONE: 'Asia/Bangkok',
   ROOT_FOLDER_NAME: 'Design Request System'
 };
@@ -104,13 +104,13 @@ var RESOURCE_CATEGORIES = [
  * step > 0 = อยู่ใน stepper ปกติ, step = 0 = สถานะยกเว้น (แสดงแยก)
  */
 var STATUS = {
-  NEW:        { key: 'NEW',        label: 'รับคำขอ',              en: 'Received',        step: 1, color: '#0d9488', icon: 'bi-inbox-fill' },
-  DESIGNING:  { key: 'DESIGNING',  label: 'อยู่ระหว่างออกแบบ',      en: 'Designing',       step: 2, color: '#e65c00', icon: 'bi-pencil-square' },
-  REVIEW:     { key: 'REVIEW',     label: 'รอตรวจร่าง',            en: 'Awaiting Review', step: 3, color: '#d97706', icon: 'bi-eye-fill' },
+  NEW:        { key: 'NEW',        label: 'รับคำขอ',              en: 'Received',        step: 1, color: '#0f766e', icon: 'bi-inbox-fill' },
+  DESIGNING:  { key: 'DESIGNING',  label: 'อยู่ระหว่างออกแบบ',      en: 'Designing',       step: 2, color: '#c24a00', icon: 'bi-pencil-square' },
+  REVIEW:     { key: 'REVIEW',     label: 'รอตรวจร่าง',            en: 'Awaiting Review', step: 3, color: '#b45309', icon: 'bi-eye-fill' },
   REVISING:   { key: 'REVISING',   label: 'อยู่ระหว่างแก้ไข',       en: 'Revising',        step: 4, color: '#7c3aed', icon: 'bi-arrow-repeat' },
-  DELIVERED:  { key: 'DELIVERED',  label: 'ส่งมอบแล้ว',            en: 'Delivered',       step: 5, color: '#059669', icon: 'bi-check-circle-fill' },
+  DELIVERED:  { key: 'DELIVERED',  label: 'ส่งมอบแล้ว',            en: 'Delivered',       step: 5, color: '#047857', icon: 'bi-check-circle-fill' },
   INFO_NEEDED:{ key: 'INFO_NEEDED',label: 'รอข้อมูลเพิ่มเติม',      en: 'Info Needed',     step: 0, color: '#dc2626', icon: 'bi-exclamation-triangle-fill' },
-  CANCELLED:  { key: 'CANCELLED',  label: 'ยกเลิกคำขอ',            en: 'Cancelled',       step: 0, color: '#64748b', icon: 'bi-x-circle-fill' }
+  CANCELLED:  { key: 'CANCELLED',  label: 'ยกเลิกคำขอ',            en: 'Cancelled',       step: 0, color: '#56657a', icon: 'bi-x-circle-fill' }
 };
 
 /** ลำดับสถานะใน stepper */
@@ -131,19 +131,35 @@ var STATUS_TRANSITIONS = {
   CANCELLED:   []
 };
 
-/** ประเภทสื่อ + ขนาดมาตรฐานที่เลือกได้ */
+/**
+ * ประเภทสื่อ + ขนาดมาตรฐานที่เลือกได้
+ * fields = หัวข้อที่ชิ้นงานประเภทนี้มักต้องมี แบบฟอร์มใช้เป็นปุ่มเติมในช่อง "ข้อความบังคับ" (ไม่บังคับกรอก)
+ * tip = คำแนะนำสั้น ๆ ที่แสดงเมื่อเลือกสื่อประเภทนั้น
+ * หัวข้อที่ความหมายเดียวกันต้องสะกดเหมือนกันทุกประเภท ผู้ขอหลายชิ้นงานจะได้ไม่เห็นหัวข้อซ้ำ
+ */
 var MEDIA_TYPES = [
-  { key: 'poster',      label: 'โปสเตอร์ประชาสัมพันธ์',      sizes: ['A4 (21 x 29.7 ซม.)', 'A3 (29.7 x 42 ซม.)', 'A2 (42 x 59.4 ซม.)', 'A1 (59.4 x 84.1 ซม.)'] },
-  { key: 'social',      label: 'สื่อโซเชียลมีเดีย',           sizes: ['จัตุรัส 1080 x 1080 px', 'แนวตั้ง 1080 x 1350 px', 'สตอรี่ 1080 x 1920 px', 'แนวนอน 1200 x 628 px'] },
-  { key: 'banner_web',  label: 'แบนเนอร์เว็บไซต์',            sizes: ['1920 x 600 px', '1200 x 628 px', '1080 x 1080 px'] },
-  { key: 'vinyl',       label: 'ป้ายไวนิล / แบ็คดรอป',        sizes: ['1 x 2 เมตร', '1.2 x 2.4 เมตร', '2 x 3 เมตร', '2.4 x 4 เมตร'] },
-  { key: 'certificate', label: 'เกียรติบัตร / ประกาศนียบัตร',  sizes: ['A4 แนวนอน', 'A4 แนวตั้ง'] },
-  { key: 'infographic', label: 'อินโฟกราฟิก',                sizes: ['1080 x 1350 px', '1080 x 1920 px', 'A4 แนวตั้ง'] },
-  { key: 'cover',       label: 'ปกเอกสาร / ปกรายงาน',        sizes: ['A4 แนวตั้ง', 'A5 แนวตั้ง'] },
-  { key: 'ecard',       label: 'อีการ์ด / การ์ดเชิญ',         sizes: ['1080 x 1080 px', '1200 x 628 px', 'A5 แนวนอน'] },
-  { key: 'standee',     label: 'ป้ายสแตนดี้ / X-Stand',       sizes: ['60 x 160 ซม.', '80 x 180 ซม.'] },
-  { key: 'slide',       label: 'เทมเพลตสไลด์นำเสนอ',          sizes: ['16:9 (1920 x 1080 px)', '4:3 (1024 x 768 px)'] },
-  { key: 'other',       label: 'อื่น ๆ (ระบุเอง)',            sizes: [] }
+  { key: 'poster',      label: 'โปสเตอร์ประชาสัมพันธ์',      sizes: ['A4 (21 x 29.7 ซม.)', 'A3 (29.7 x 42 ซม.)', 'A2 (42 x 59.4 ซม.)', 'A1 (59.4 x 84.1 ซม.)'],
+    fields: ['วันที่จัดงาน', 'เวลา', 'สถานที่', 'วิทยากร', 'ผู้จัด', 'ช่องทางลงทะเบียนหรือติดต่อ'], tip: 'แนบภาพวิทยากรและตราสัญลักษณ์ของผู้ร่วมจัดเป็นไฟล์ความละเอียดสูง' },
+  { key: 'social',      label: 'สื่อโซเชียลมีเดีย',           sizes: ['จัตุรัส 1080 x 1080 px', 'แนวตั้ง 1080 x 1350 px', 'สตอรี่ 1080 x 1920 px', 'แนวนอน 1200 x 628 px'],
+    fields: ['วันที่จัดงาน', 'เวลา', 'สถานที่', 'ช่องทางลงทะเบียนหรือติดต่อ'], tip: 'ใช้ข้อความสั้น รายละเอียดยาวใส่ในคำบรรยายโพสต์แทนได้' },
+  { key: 'banner_web',  label: 'แบนเนอร์เว็บไซต์',            sizes: ['1920 x 600 px', '1200 x 628 px', '1080 x 1080 px'],
+    fields: ['หัวข้อบนแบนเนอร์', 'วันที่จัดงาน', 'ลิงก์ปลายทาง'], tip: 'แบนเนอร์อ่านผ่านเร็ว ควรมีข้อความไม่เกิน 2 บรรทัด' },
+  { key: 'vinyl',       label: 'ป้ายไวนิล / แบ็คดรอป',        sizes: ['1 x 2 เมตร', '1.2 x 2.4 เมตร', '2 x 3 เมตร', '2.4 x 4 เมตร'],
+    fields: ['ชื่องานบนป้าย', 'วันที่จัดงาน', 'สถานที่', 'ผู้จัด'], tip: 'วัดขนาดพื้นที่ติดตั้งจริงก่อนระบุขนาด' },
+  { key: 'certificate', label: 'เกียรติบัตร / ประกาศนียบัตร',  sizes: ['A4 แนวนอน', 'A4 แนวตั้ง'],
+    fields: ['ชื่อโครงการบนเกียรติบัตร', 'ข้อความรับรอง', 'วันที่บนเกียรติบัตร', 'ชื่อและตำแหน่งผู้ลงนาม'], tip: 'แนบรายชื่อผู้รับเป็นไฟล์ Excel และตรวจตัวสะกดให้ครบก่อนส่ง' },
+  { key: 'infographic', label: 'อินโฟกราฟิก',                sizes: ['1080 x 1350 px', '1080 x 1920 px', 'A4 แนวตั้ง'],
+    fields: ['หัวข้อ', 'ประเด็นสำคัญ', 'ตัวเลขหรือสถิติ', 'แหล่งที่มาของข้อมูล'], tip: 'เรียงประเด็นตามลำดับที่ต้องการให้อ่าน' },
+  { key: 'cover',       label: 'ปกเอกสาร / ปกรายงาน',        sizes: ['A4 แนวตั้ง', 'A5 แนวตั้ง'],
+    fields: ['ชื่อเอกสาร', 'ชื่อผู้จัดทำหรือหน่วยงาน', 'ปี พ.ศ.'], tip: 'ระบุจำนวนหน้าโดยประมาณในหมายเหตุ ถ้าต้องการสันปก' },
+  { key: 'ecard',       label: 'อีการ์ด / การ์ดเชิญ',         sizes: ['1080 x 1080 px', '1200 x 628 px', 'A5 แนวนอน'],
+    fields: ['ผู้เชิญ', 'ผู้รับเชิญ', 'วันที่จัดงาน', 'เวลา', 'สถานที่', 'การแต่งกาย', 'ตอบรับภายในวันที่'], tip: 'ระบุคำขึ้นต้นและคำลงท้ายตามที่ต้องการให้ปรากฏ' },
+  { key: 'standee',     label: 'ป้ายสแตนดี้ / X-Stand',       sizes: ['60 x 160 ซม.', '80 x 180 ซม.'],
+    fields: ['ชื่องานบนป้าย', 'วันที่จัดงาน', 'สถานที่'], tip: 'เว้นข้อความสำคัญไว้ครึ่งบนของป้าย จะเห็นได้จากระยะไกล' },
+  { key: 'slide',       label: 'เทมเพลตสไลด์นำเสนอ',          sizes: ['16:9 (1920 x 1080 px)', '4:3 (1024 x 768 px)'],
+    fields: ['หัวข้อการนำเสนอ', 'ชื่อและตำแหน่งผู้นำเสนอ', 'วันที่จัดงาน'], tip: 'ระบุจำนวนรูปแบบหน้าสไลด์ที่ต้องการในหมายเหตุ' },
+  { key: 'other',       label: 'อื่น ๆ (ระบุเอง)',            sizes: [],
+    fields: ['วันที่จัดงาน', 'เวลา', 'สถานที่'], tip: '' }
 ];
 
 /** ช่องทางเผยแพร่ */
@@ -255,8 +271,8 @@ var DEPARTMENT_ALIASES = {
 /** ระดับความเร่งด่วน คำนวณจากจำนวนวันก่อนกำหนดส่ง */
 var PRIORITY = {
   URGENT: { key: 'URGENT', label: 'ด่วนมาก', color: '#dc2626', maxDays: 3 },
-  HIGH:   { key: 'HIGH',   label: 'ด่วน',    color: '#d97706', maxDays: 7 },
-  NORMAL: { key: 'NORMAL', label: 'ปกติ',    color: '#0d9488', maxDays: 9999 }
+  HIGH:   { key: 'HIGH',   label: 'ด่วน',    color: '#b45309', maxDays: 7 },
+  NORMAL: { key: 'NORMAL', label: 'ปกติ',    color: '#0f766e', maxDays: 9999 }
 };
 
 /** ค่าตั้งต้นของ Settings (แก้ไขได้ในชีต Settings หรือหน้าผู้ดูแลระบบ) */
@@ -296,6 +312,12 @@ var DEFAULT_SETTINGS = {
 /** อายุ token ของเจ้าหน้าที่ (มิลลิวินาที) = 12 ชั่วโมง */
 var SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 
+/** อายุลิงก์ตั้งรหัสผ่านใหม่ (มิลลิวินาที) = 30 นาที */
+var RESET_TTL_MS = 30 * 60 * 1000;
+
+/** จำนวนครั้งต่อชั่วโมงที่อีเมลหนึ่งขอรายการคำขอหรือลิงก์ตั้งรหัสผ่านได้ (กันใช้ระบบส่งอีเมลรบกวนคนอื่น) */
+var MAIL_ME_LIMIT = 3;
+
 /** จำนวนรอบการ hash รหัสผ่าน */
 var PASSWORD_ROUNDS = 2000;
 
@@ -334,11 +356,11 @@ var COLUMNS = {
 
 /** สีหลักของระบบ (ใช้ทั้งใน UI และอีเมล) */
 var BRAND = {
-  primary: '#e65c00',
-  primaryDark: '#b34700',
+  primary: '#c24a00',      // ตัวอักษรขาวบนสีนี้อ่านชัด 4.9:1 (สีส้มเดิม #e65c00 ได้ 3.6 ต่ำกว่าเกณฑ์ 4.5)
+  primaryDark: '#a63f00',
   accent: '#fbbf24',
   textDark: '#1e293b',
-  textLight: '#64748b',
+  textLight: '#56657a',
   bg: '#f8fafc',
   border: '#e2e8f0'
 };
@@ -3085,7 +3107,7 @@ function emailShell_(headline, subline, bodyHtml, ctaLabel, ctaUrl) {
     '<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" ' +
       'style="max-width:620px;margin:0 auto;background:#ffffff;border-radius:18px;overflow:hidden;' +
       'border:1px solid ' + BRAND.border + ';">' +
-      '<tr><td style="background:linear-gradient(135deg,' + BRAND.primary + ' 0%,' + BRAND.accent + ' 100%);' +
+      '<tr><td style="background:' + BRAND.primary + ';' +
         'padding:28px 32px;color:#ffffff;">' +
         '<div style="font-size:20px;font-weight:700;line-height:1.4;">' + escapeHtml_(headline) + '</div>' +
         '<div style="font-size:13px;opacity:.92;margin-top:6px;">' + escapeHtml_(subline) + '</div>' +
@@ -3144,6 +3166,45 @@ function deliverablesHtml_(jobId) {
 }
 
 /* -------------------------------------------------------- อีเมลถึงผู้ขอ */
+
+/** รายการคำขอทั้งหมดของอีเมลนี้ พร้อมลิงก์ติดตามแต่ละใบ (ผู้ขอจำเลขที่คำขอไม่ได้) */
+function sendMyRequestsEmail_(email, rows, total) {
+  var list = rows.map(function (r) {
+    var url = buildTrackUrl_(r);
+    return '<div style="border:1px solid ' + BRAND.border + ';border-radius:12px;padding:12px 16px;margin-bottom:10px;">' +
+      '<div style="font-weight:700;color:' + BRAND.primary + ';">' + escapeHtml_(r.jobId) + '</div>' +
+      '<div>' + escapeHtml_(truncate_(r.projectName, 120)) + '</div>' +
+      '<div style="font-size:13px;color:' + BRAND.textLight + ';">' + escapeHtml_(statusInfo_(r.status).label) +
+      ' &middot; กำหนดใช้งาน ' + escapeHtml_(formatThaiDate_(r.dueDate)) + '</div>' +
+      (url ? '<a href="' + escapeHtml_(url) + '" style="color:' + BRAND.primary + ';font-weight:600;">เปิดหน้าติดตามงานนี้</a>' : '') +
+      '</div>';
+  }).join('');
+  return sendMail_(email, 'รายการคำขอออกแบบของท่าน',
+    emailShell_('รายการคำขอของท่าน', APP.ORG,
+      '<p>มีผู้ขอดูรายการคำขอที่ยื่นด้วยอีเมลนี้ พบ ' + total + ' รายการ' +
+      (total > rows.length ? ' แสดง ' + rows.length + ' รายการล่าสุด' : '') + '</p>' + list +
+      '<p style="font-size:13px;color:' + BRAND.textLight + ';">หากท่านไม่ได้เป็นผู้ขอ ไม่ต้องดำเนินการใด ๆ ' +
+      'และกรุณาอย่าส่งต่ออีเมลนี้ เพราะผู้ที่มีลิงก์เปิดดูงานได้</p>', '', ''));
+}
+
+/** ลิงก์ตั้งรหัสผ่านใหม่ของเจ้าหน้าที่ */
+function sendPasswordResetEmail_(user, url) {
+  return sendMail_(user.email, 'ตั้งรหัสผ่านใหม่ — ' + APP.NAME,
+    emailShell_('ตั้งรหัสผ่านใหม่', APP.ORG,
+      '<p>เรียน คุณ' + escapeHtml_(user.name) + '</p>' +
+      '<p>มีการขอตั้งรหัสผ่านใหม่สำหรับบัญชีเจ้าหน้าที่ของท่าน กดปุ่มด้านล่างภายใน 30 นาที ลิงก์ใช้ได้ครั้งเดียว</p>' +
+      '<p>หากท่านไม่ได้เป็นผู้ขอ ไม่ต้องดำเนินการใด ๆ รหัสผ่านเดิมยังใช้ได้ตามปกติ และห้ามส่งต่อลิงก์นี้ให้ผู้อื่น</p>',
+      'ตั้งรหัสผ่านใหม่', url));
+}
+
+/** แจ้งเจ้าของบัญชีเมื่อรหัสผ่านถูกเปลี่ยนผ่านลิงก์ในอีเมล */
+function sendPasswordChangedEmail_(user) {
+  return sendMail_(user.email, 'เปลี่ยนรหัสผ่านแล้ว — ' + APP.NAME,
+    emailShell_('เปลี่ยนรหัสผ่านแล้ว', APP.ORG,
+      '<p>เรียน คุณ' + escapeHtml_(user.name) + '</p>' +
+      '<p>รหัสผ่านบัญชีเจ้าหน้าที่ของท่านถูกเปลี่ยนเมื่อ ' + escapeHtml_(formatThaiDate_(nowIso_(), true)) + '</p>' +
+      '<p>หากท่านไม่ได้เป็นผู้เปลี่ยน กรุณากด "ลืมรหัสผ่าน" เพื่อตั้งรหัสใหม่ทันที และแจ้งผู้ดูแลระบบ</p>', '', ''));
+}
 
 /** อีเมลยืนยันการรับคำขอ พร้อมเลขที่งานและลิงก์ติดตาม */
 function sendConfirmationEmail_(req) {
@@ -3994,6 +4055,76 @@ function changePassword_(token, currentPassword, newPassword) {
   return true;
 }
 
+/* ------------------------------------------------------- ลืมรหัสผ่าน */
+
+/**
+ * จำกัดคำสั่งที่ส่งอีเมลหาคนอื่นได้โดยไม่ต้องเข้าสู่ระบบ
+ * นับทุกอีเมลเหมือนกัน ไม่ว่าจะมีในระบบหรือไม่ ผู้เรียกจึงเดาจากผลลัพธ์ไม่ได้ว่าอีเมลใดมีข้อมูล
+ */
+function checkMailMe_(kind, email) {
+  var cache = CacheService.getScriptCache();
+  var key = 'mail-me:' + kind + ':' + str_(email).toLowerCase();
+  var used = int_(cache.get(key), 0);
+  if (used >= MAIL_ME_LIMIT) {
+    throw appError_('ขอไปแล้ว ' + MAIL_ME_LIMIT + ' ครั้งในหนึ่งชั่วโมง กรุณาตรวจกล่องจดหมายและโฟลเดอร์สแปม ' +
+      'หรือรอหนึ่งชั่วโมงแล้วลองใหม่');
+  }
+  cache.put(key, String(used + 1), 3600);
+}
+
+/**
+ * ลายมือชื่อของลิงก์ตั้งรหัสผ่าน ผูกกับ salt ปัจจุบัน ตั้งรหัสใหม่แล้ว salt เปลี่ยน ลิงก์จึงใช้ได้ครั้งเดียว
+ * ขึ้นต้นด้วย reset: เพื่อไม่ให้ใช้แทน token เข้าสู่ระบบหรือ token ติดตามงานได้
+ */
+function resetSignature_(user, exp) {
+  return hmac_('reset:' + str_(user.email).toLowerCase() + ':' + str_(user.salt) + ':' + exp, getProp_(PROP.SECRET));
+}
+
+/** บัญชีที่ตรงกับลิงก์ตั้งรหัสผ่าน (ลิงก์ไม่มีอีเมล จึงเทียบลายมือชื่อทุกบัญชีที่ใช้งานอยู่) */
+function resetUser_(token) {
+  var t = str_(token);
+  var cut = t.indexOf('-');
+  var exp = cut > 0 ? parseInt(t.substring(0, cut), 36) : 0;
+  var user = null;
+  if (exp && new Date().getTime() <= exp) {
+    readAll_(SHEET.USERS).forEach(function (u) {
+      if (str_(u.active).toUpperCase() === 'TRUE' &&
+        timingSafeEqual_(resetSignature_(u, exp), t.substring(cut + 1))) user = u;
+    });
+  }
+  if (!user) {
+    throw appError_('ลิงก์ตั้งรหัสผ่านหมดอายุหรือใช้ไปแล้ว กรุณากด "ลืมรหัสผ่าน" ที่หน้าเข้าสู่ระบบเพื่อขอลิงก์ใหม่');
+  }
+  return user;
+}
+
+/** ขอลิงก์ตั้งรหัสผ่านใหม่ คำตอบเหมือนกันเสมอไม่ว่าอีเมลจะมีบัญชีหรือไม่ */
+function forgotPassword_(email) {
+  var mail = str_(email).toLowerCase();
+  if (!isValidEmail_(mail)) throw appError_('รูปแบบอีเมลไม่ถูกต้อง');
+  checkMailMe_('reset', mail);
+  var user = findBy_(SHEET.USERS, 'email', mail);
+  var base = safeWebAppUrl_();
+  if (user && base && str_(user.active).toUpperCase() === 'TRUE') {
+    var exp = new Date().getTime() + RESET_TTL_MS;
+    sendPasswordResetEmail_(user, base + '?page=reset&t=' +
+      encodeURIComponent(exp.toString(36) + '-' + resetSignature_(user, exp)));
+  }
+  return { sent: true };
+}
+
+/** ตั้งรหัสผ่านใหม่จากลิงก์ในอีเมล ทุกเครื่องที่เข้าสู่ระบบค้างไว้จะหลุดออก */
+function resetPassword_(token, newPassword) {
+  var password = str_(newPassword);
+  var user = resetUser_(token);
+  if (password.length < 8) throw appError_('รหัสผ่านใหม่ต้องมีอย่างน้อย 8 ตัวอักษร');
+  var salt = Utilities.getUuid();
+  update_(SHEET.USERS, user._row, { salt: salt, passwordHash: hashPassword_(password, salt) });
+  clearLoginAttempts_(user.email);
+  sendPasswordChangedEmail_(user);
+  return { email: str_(user.email) };
+}
+
 /** รายชื่อเจ้าหน้าที่ (ผู้ดูแลระบบเท่านั้น) */
 function listUsers_(token) {
   requireAdmin_(token);
@@ -4385,7 +4516,7 @@ function doGet(e) {
   if (page === 'failover') return bridgeFailoverPage_();
   if (isBackupMode_()) return bridgeRedirectPage_(params);
 
-  var allowedPages = ['home', 'form', 'track', 'login', 'admin', 'setup', 'resources'];
+  var allowedPages = ['home', 'form', 'track', 'login', 'admin', 'setup', 'resources', 'reset'];
   if (allowedPages.indexOf(page) < 0) page = 'home';
 
   // ติดตั้งระบบให้อัตโนมัติเมื่อเปิดเว็บแอปครั้งแรก
@@ -4581,6 +4712,16 @@ function apiTrack(jobId, email, token) {
   });
 }
 
+/** ผู้ขอจำเลขที่คำขอไม่ได้: ส่งรายการพร้อมลิงก์ไปที่อีเมลนั้น (ไม่แสดงบนหน้าเว็บ) */
+function apiFindRequests(email) {
+  return respond_(function () { return mailMyRequests_(email); });
+}
+
+/** รายละเอียดงานเดิมสำหรับยื่นคำขอใหม่ */
+function apiCopyRequest(jobId, email, token) {
+  return respond_(function () { return copyRequest_(jobId, email, token); });
+}
+
 /** ผู้ขอรับบริการส่งคำขอแก้ไข */
 function apiRequestRevision(jobId, email, token, comment) {
   return respond_(function () {
@@ -4608,6 +4749,16 @@ function apiLogin(email, password) {
   return respond_(function () {
     return login_(email, password);
   });
+}
+
+/** ลืมรหัสผ่าน: ส่งลิงก์ตั้งรหัสใหม่ไปที่อีเมลของบัญชี */
+function apiForgotPassword(email) {
+  return respond_(function () { return forgotPassword_(email); });
+}
+
+/** ตั้งรหัสผ่านใหม่จากลิงก์ในอีเมล */
+function apiResetPassword(resetToken, newPassword) {
+  return respond_(function () { return resetPassword_(resetToken, newPassword); });
 }
 
 function apiVerifySession(token) {
@@ -5166,6 +5317,7 @@ function apiAdminSaveUser(token, payload) {
  * 11_Requester.gs — สิ่งที่ผู้ขอรับบริการทำเองได้ผ่านหน้าติดตาม
  *  - ตอบ "รอข้อมูลเพิ่มเติม" พร้อมแนบไฟล์ แล้วงานกลับเข้าคิวอัตโนมัติ
  *  - ประเมินความพึงพอใจหลังส่งมอบ
+ *  - ขอรายการคำขอทั้งหมดของตนทางอีเมล และคัดลอกรายละเอียดงานเดิมไปยื่นคำขอใหม่
  * ยืนยันตัวตนด้วย token จากลิงก์ในอีเมล หรืออีเมลที่ใช้ยื่นคำขอ เหมือนหน้าติดตาม
  */
 
@@ -5418,6 +5570,56 @@ function submitFeedback_(jobId, email, token, rating, comment, items) {
     }
   }
   return { jobId: id, rating: result.rating, items: result.items, updated: result.updated };
+}
+
+/* ------------------------------------ จำเลขที่คำขอไม่ได้ และยื่นจากงานเดิม */
+
+var MY_REQUESTS_MAX = 20;
+
+/** ส่งรายการคำขอไปที่อีเมลผู้ยื่น คำตอบบนหน้าเว็บเหมือนกันเสมอ คนอื่นจึงไม่รู้ว่าอีเมลใดเคยยื่น */
+function mailMyRequests_(email) {
+  var mail = str_(email).toLowerCase();
+  if (!isValidEmail_(mail)) throw appError_('รูปแบบอีเมลไม่ถูกต้อง');
+  checkMailMe_('find', mail);
+  var rows = readAll_(SHEET.REQUESTS).concat(readArchive_(SHEET.REQUESTS)).filter(function (r) {
+    return str_(r.requesterEmail).toLowerCase() === mail && str_(r.submittedAt);
+  });
+  if (rows.length > 0) {
+    rows.sort(function (a, b) { return str_(a.createdAt) < str_(b.createdAt) ? 1 : -1; });
+    sendMyRequestsEmail_(mail, rows.slice(0, MY_REQUESTS_MAX), rows.length);
+  }
+  return { sent: true };
+}
+
+/**
+ * รายละเอียดงานเดิมสำหรับเติมในแบบฟอร์มใหม่ (รวมงานที่เก็บถาวรแล้ว)
+ * ไม่คืนข้อมูลติดต่อ วันที่ และผู้ออกแบบ เพราะต้องระบุใหม่ทุกครั้ง
+ */
+function copyRequest_(jobId, email, token) {
+  var id = str_(jobId).toUpperCase();
+  var full = getRequestFull_(id) || archivedRequestFull_(id);
+  var ok = full && ((token && verifyTrackToken_(id, token)) ||
+    (email && str_(email).toLowerCase() === str_(full.request.requesterEmail).toLowerCase()));
+  if (!ok) throw appError_('ไม่พบคำขอที่ตรงกับข้อมูลที่กรอก กรุณาเปิดจากลิงก์ในอีเมล หรือค้นหาด้วยอีเมลที่ใช้ยื่นคำขอ');
+  var r = full.request;
+  return {
+    jobId: str_(r.jobId),
+    projectName: str_(r.projectName),
+    objective: str_(r.objective),
+    targetAudience: str_(r.targetAudience),
+    keyMessage: str_(r.keyMessage),
+    mandatoryText: str_(r.mandatoryText),
+    referenceUrl: str_(r.referenceUrl),
+    notes: str_(r.notes),
+    channels: splitList_(r.channels),
+    deliverables: full.deliverables.map(function (d) {
+      return {
+        mediaType: str_(d.mediaType),
+        mediaOther: str_(d.mediaType) === 'other' ? str_(d.mediaLabel) : '',
+        size: str_(d.size), quantity: int_(d.quantity, 1), note: str_(d.note)
+      };
+    })
+  };
 }
 
 

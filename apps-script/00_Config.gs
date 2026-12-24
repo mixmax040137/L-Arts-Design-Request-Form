@@ -11,7 +11,7 @@ var APP = {
   SHORT_NAME: 'L-Arts Design Request',
   ORG: 'ฝ่ายสื่อสารองค์กร คณะศิลปศาสตร์ มหาวิทยาลัยธรรมศาสตร์',
   ORG_SHORT: 'คณะศิลปศาสตร์ มธ.',
-  VERSION: '1.3.0',
+  VERSION: '1.4.0',
   TIMEZONE: 'Asia/Bangkok',
   ROOT_FOLDER_NAME: 'Design Request System'
 };
@@ -89,13 +89,13 @@ var RESOURCE_CATEGORIES = [
  * step > 0 = อยู่ใน stepper ปกติ, step = 0 = สถานะยกเว้น (แสดงแยก)
  */
 var STATUS = {
-  NEW:        { key: 'NEW',        label: 'รับคำขอ',              en: 'Received',        step: 1, color: '#0d9488', icon: 'bi-inbox-fill' },
-  DESIGNING:  { key: 'DESIGNING',  label: 'อยู่ระหว่างออกแบบ',      en: 'Designing',       step: 2, color: '#e65c00', icon: 'bi-pencil-square' },
-  REVIEW:     { key: 'REVIEW',     label: 'รอตรวจร่าง',            en: 'Awaiting Review', step: 3, color: '#d97706', icon: 'bi-eye-fill' },
+  NEW:        { key: 'NEW',        label: 'รับคำขอ',              en: 'Received',        step: 1, color: '#0f766e', icon: 'bi-inbox-fill' },
+  DESIGNING:  { key: 'DESIGNING',  label: 'อยู่ระหว่างออกแบบ',      en: 'Designing',       step: 2, color: '#c24a00', icon: 'bi-pencil-square' },
+  REVIEW:     { key: 'REVIEW',     label: 'รอตรวจร่าง',            en: 'Awaiting Review', step: 3, color: '#b45309', icon: 'bi-eye-fill' },
   REVISING:   { key: 'REVISING',   label: 'อยู่ระหว่างแก้ไข',       en: 'Revising',        step: 4, color: '#7c3aed', icon: 'bi-arrow-repeat' },
-  DELIVERED:  { key: 'DELIVERED',  label: 'ส่งมอบแล้ว',            en: 'Delivered',       step: 5, color: '#059669', icon: 'bi-check-circle-fill' },
+  DELIVERED:  { key: 'DELIVERED',  label: 'ส่งมอบแล้ว',            en: 'Delivered',       step: 5, color: '#047857', icon: 'bi-check-circle-fill' },
   INFO_NEEDED:{ key: 'INFO_NEEDED',label: 'รอข้อมูลเพิ่มเติม',      en: 'Info Needed',     step: 0, color: '#dc2626', icon: 'bi-exclamation-triangle-fill' },
-  CANCELLED:  { key: 'CANCELLED',  label: 'ยกเลิกคำขอ',            en: 'Cancelled',       step: 0, color: '#64748b', icon: 'bi-x-circle-fill' }
+  CANCELLED:  { key: 'CANCELLED',  label: 'ยกเลิกคำขอ',            en: 'Cancelled',       step: 0, color: '#56657a', icon: 'bi-x-circle-fill' }
 };
 
 /** ลำดับสถานะใน stepper */
@@ -116,19 +116,35 @@ var STATUS_TRANSITIONS = {
   CANCELLED:   []
 };
 
-/** ประเภทสื่อ + ขนาดมาตรฐานที่เลือกได้ */
+/**
+ * ประเภทสื่อ + ขนาดมาตรฐานที่เลือกได้
+ * fields = หัวข้อที่ชิ้นงานประเภทนี้มักต้องมี แบบฟอร์มใช้เป็นปุ่มเติมในช่อง "ข้อความบังคับ" (ไม่บังคับกรอก)
+ * tip = คำแนะนำสั้น ๆ ที่แสดงเมื่อเลือกสื่อประเภทนั้น
+ * หัวข้อที่ความหมายเดียวกันต้องสะกดเหมือนกันทุกประเภท ผู้ขอหลายชิ้นงานจะได้ไม่เห็นหัวข้อซ้ำ
+ */
 var MEDIA_TYPES = [
-  { key: 'poster',      label: 'โปสเตอร์ประชาสัมพันธ์',      sizes: ['A4 (21 x 29.7 ซม.)', 'A3 (29.7 x 42 ซม.)', 'A2 (42 x 59.4 ซม.)', 'A1 (59.4 x 84.1 ซม.)'] },
-  { key: 'social',      label: 'สื่อโซเชียลมีเดีย',           sizes: ['จัตุรัส 1080 x 1080 px', 'แนวตั้ง 1080 x 1350 px', 'สตอรี่ 1080 x 1920 px', 'แนวนอน 1200 x 628 px'] },
-  { key: 'banner_web',  label: 'แบนเนอร์เว็บไซต์',            sizes: ['1920 x 600 px', '1200 x 628 px', '1080 x 1080 px'] },
-  { key: 'vinyl',       label: 'ป้ายไวนิล / แบ็คดรอป',        sizes: ['1 x 2 เมตร', '1.2 x 2.4 เมตร', '2 x 3 เมตร', '2.4 x 4 เมตร'] },
-  { key: 'certificate', label: 'เกียรติบัตร / ประกาศนียบัตร',  sizes: ['A4 แนวนอน', 'A4 แนวตั้ง'] },
-  { key: 'infographic', label: 'อินโฟกราฟิก',                sizes: ['1080 x 1350 px', '1080 x 1920 px', 'A4 แนวตั้ง'] },
-  { key: 'cover',       label: 'ปกเอกสาร / ปกรายงาน',        sizes: ['A4 แนวตั้ง', 'A5 แนวตั้ง'] },
-  { key: 'ecard',       label: 'อีการ์ด / การ์ดเชิญ',         sizes: ['1080 x 1080 px', '1200 x 628 px', 'A5 แนวนอน'] },
-  { key: 'standee',     label: 'ป้ายสแตนดี้ / X-Stand',       sizes: ['60 x 160 ซม.', '80 x 180 ซม.'] },
-  { key: 'slide',       label: 'เทมเพลตสไลด์นำเสนอ',          sizes: ['16:9 (1920 x 1080 px)', '4:3 (1024 x 768 px)'] },
-  { key: 'other',       label: 'อื่น ๆ (ระบุเอง)',            sizes: [] }
+  { key: 'poster',      label: 'โปสเตอร์ประชาสัมพันธ์',      sizes: ['A4 (21 x 29.7 ซม.)', 'A3 (29.7 x 42 ซม.)', 'A2 (42 x 59.4 ซม.)', 'A1 (59.4 x 84.1 ซม.)'],
+    fields: ['วันที่จัดงาน', 'เวลา', 'สถานที่', 'วิทยากร', 'ผู้จัด', 'ช่องทางลงทะเบียนหรือติดต่อ'], tip: 'แนบภาพวิทยากรและตราสัญลักษณ์ของผู้ร่วมจัดเป็นไฟล์ความละเอียดสูง' },
+  { key: 'social',      label: 'สื่อโซเชียลมีเดีย',           sizes: ['จัตุรัส 1080 x 1080 px', 'แนวตั้ง 1080 x 1350 px', 'สตอรี่ 1080 x 1920 px', 'แนวนอน 1200 x 628 px'],
+    fields: ['วันที่จัดงาน', 'เวลา', 'สถานที่', 'ช่องทางลงทะเบียนหรือติดต่อ'], tip: 'ใช้ข้อความสั้น รายละเอียดยาวใส่ในคำบรรยายโพสต์แทนได้' },
+  { key: 'banner_web',  label: 'แบนเนอร์เว็บไซต์',            sizes: ['1920 x 600 px', '1200 x 628 px', '1080 x 1080 px'],
+    fields: ['หัวข้อบนแบนเนอร์', 'วันที่จัดงาน', 'ลิงก์ปลายทาง'], tip: 'แบนเนอร์อ่านผ่านเร็ว ควรมีข้อความไม่เกิน 2 บรรทัด' },
+  { key: 'vinyl',       label: 'ป้ายไวนิล / แบ็คดรอป',        sizes: ['1 x 2 เมตร', '1.2 x 2.4 เมตร', '2 x 3 เมตร', '2.4 x 4 เมตร'],
+    fields: ['ชื่องานบนป้าย', 'วันที่จัดงาน', 'สถานที่', 'ผู้จัด'], tip: 'วัดขนาดพื้นที่ติดตั้งจริงก่อนระบุขนาด' },
+  { key: 'certificate', label: 'เกียรติบัตร / ประกาศนียบัตร',  sizes: ['A4 แนวนอน', 'A4 แนวตั้ง'],
+    fields: ['ชื่อโครงการบนเกียรติบัตร', 'ข้อความรับรอง', 'วันที่บนเกียรติบัตร', 'ชื่อและตำแหน่งผู้ลงนาม'], tip: 'แนบรายชื่อผู้รับเป็นไฟล์ Excel และตรวจตัวสะกดให้ครบก่อนส่ง' },
+  { key: 'infographic', label: 'อินโฟกราฟิก',                sizes: ['1080 x 1350 px', '1080 x 1920 px', 'A4 แนวตั้ง'],
+    fields: ['หัวข้อ', 'ประเด็นสำคัญ', 'ตัวเลขหรือสถิติ', 'แหล่งที่มาของข้อมูล'], tip: 'เรียงประเด็นตามลำดับที่ต้องการให้อ่าน' },
+  { key: 'cover',       label: 'ปกเอกสาร / ปกรายงาน',        sizes: ['A4 แนวตั้ง', 'A5 แนวตั้ง'],
+    fields: ['ชื่อเอกสาร', 'ชื่อผู้จัดทำหรือหน่วยงาน', 'ปี พ.ศ.'], tip: 'ระบุจำนวนหน้าโดยประมาณในหมายเหตุ ถ้าต้องการสันปก' },
+  { key: 'ecard',       label: 'อีการ์ด / การ์ดเชิญ',         sizes: ['1080 x 1080 px', '1200 x 628 px', 'A5 แนวนอน'],
+    fields: ['ผู้เชิญ', 'ผู้รับเชิญ', 'วันที่จัดงาน', 'เวลา', 'สถานที่', 'การแต่งกาย', 'ตอบรับภายในวันที่'], tip: 'ระบุคำขึ้นต้นและคำลงท้ายตามที่ต้องการให้ปรากฏ' },
+  { key: 'standee',     label: 'ป้ายสแตนดี้ / X-Stand',       sizes: ['60 x 160 ซม.', '80 x 180 ซม.'],
+    fields: ['ชื่องานบนป้าย', 'วันที่จัดงาน', 'สถานที่'], tip: 'เว้นข้อความสำคัญไว้ครึ่งบนของป้าย จะเห็นได้จากระยะไกล' },
+  { key: 'slide',       label: 'เทมเพลตสไลด์นำเสนอ',          sizes: ['16:9 (1920 x 1080 px)', '4:3 (1024 x 768 px)'],
+    fields: ['หัวข้อการนำเสนอ', 'ชื่อและตำแหน่งผู้นำเสนอ', 'วันที่จัดงาน'], tip: 'ระบุจำนวนรูปแบบหน้าสไลด์ที่ต้องการในหมายเหตุ' },
+  { key: 'other',       label: 'อื่น ๆ (ระบุเอง)',            sizes: [],
+    fields: ['วันที่จัดงาน', 'เวลา', 'สถานที่'], tip: '' }
 ];
 
 /** ช่องทางเผยแพร่ */
@@ -240,8 +256,8 @@ var DEPARTMENT_ALIASES = {
 /** ระดับความเร่งด่วน คำนวณจากจำนวนวันก่อนกำหนดส่ง */
 var PRIORITY = {
   URGENT: { key: 'URGENT', label: 'ด่วนมาก', color: '#dc2626', maxDays: 3 },
-  HIGH:   { key: 'HIGH',   label: 'ด่วน',    color: '#d97706', maxDays: 7 },
-  NORMAL: { key: 'NORMAL', label: 'ปกติ',    color: '#0d9488', maxDays: 9999 }
+  HIGH:   { key: 'HIGH',   label: 'ด่วน',    color: '#b45309', maxDays: 7 },
+  NORMAL: { key: 'NORMAL', label: 'ปกติ',    color: '#0f766e', maxDays: 9999 }
 };
 
 /** ค่าตั้งต้นของ Settings (แก้ไขได้ในชีต Settings หรือหน้าผู้ดูแลระบบ) */
@@ -281,6 +297,12 @@ var DEFAULT_SETTINGS = {
 /** อายุ token ของเจ้าหน้าที่ (มิลลิวินาที) = 12 ชั่วโมง */
 var SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 
+/** อายุลิงก์ตั้งรหัสผ่านใหม่ (มิลลิวินาที) = 30 นาที */
+var RESET_TTL_MS = 30 * 60 * 1000;
+
+/** จำนวนครั้งต่อชั่วโมงที่อีเมลหนึ่งขอรายการคำขอหรือลิงก์ตั้งรหัสผ่านได้ (กันใช้ระบบส่งอีเมลรบกวนคนอื่น) */
+var MAIL_ME_LIMIT = 3;
+
 /** จำนวนรอบการ hash รหัสผ่าน */
 var PASSWORD_ROUNDS = 2000;
 
@@ -319,11 +341,11 @@ var COLUMNS = {
 
 /** สีหลักของระบบ (ใช้ทั้งใน UI และอีเมล) */
 var BRAND = {
-  primary: '#e65c00',
-  primaryDark: '#b34700',
+  primary: '#c24a00',      // ตัวอักษรขาวบนสีนี้อ่านชัด 4.9:1 (สีส้มเดิม #e65c00 ได้ 3.6 ต่ำกว่าเกณฑ์ 4.5)
+  primaryDark: '#a63f00',
   accent: '#fbbf24',
   textDark: '#1e293b',
-  textLight: '#64748b',
+  textLight: '#56657a',
   bg: '#f8fafc',
   border: '#e2e8f0'
 };

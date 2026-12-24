@@ -37,6 +37,9 @@ const TICKETS_PER_HOUR = 60;
 const DELIVER_MAX_BATCHES = 20;
 /** คำขอใหม่จากที่อยู่อินเทอร์เน็ตเดียวกันต่อชั่วโมง (ทั้งคณะอาจออกเน็ตด้วยที่อยู่เดียวกัน จึงตั้งไว้กว้าง) */
 const SUBMITS_PER_IP_HOUR = 40;
+/** คำสั่งที่ส่งอีเมลได้โดยไม่ต้องเข้าสู่ระบบ: จำกัดทุกครั้งที่เรียกต่อเครือข่าย (จำกัดต่ออีเมลอยู่ใน checkMailMe_) */
+const MAIL_ME_PER_IP_HOUR = 30;
+const MAIL_ME_FNS = new Set(['apiFindRequests', 'apiForgotPassword']);
 const SPARE_MIN = 3;
 const SPARE_TARGET = 8;
 const FOLDER_STATUS_TTL = 10 * 60 * 1000;
@@ -839,6 +842,9 @@ export class LartsDesign {
     const ipKey = fn === 'apiSubmitRequest' && ip ? 'ip|' + ip : '';
     if (ipKey && !this.budget(ipKey, 0, SUBMITS_PER_IP_HOUR - 1)) {
       return { ok: false, error: 'มีการยื่นคำขอจากเครือข่ายนี้จำนวนมากในหนึ่งชั่วโมง กรุณารอสักครู่แล้วลองใหม่ หรือติดต่อฝ่ายสื่อสารองค์กร' };
+    }
+    if (MAIL_ME_FNS.has(fn) && ip && !this.budget('mail|' + ip, 1, MAIL_ME_PER_IP_HOUR)) {
+      return { ok: false, error: 'มีการขอจากเครือข่ายนี้จำนวนมากในหนึ่งชั่วโมง กรุณารอสักครู่แล้วลองใหม่ หรือติดต่อฝ่ายสื่อสารองค์กร' };
     }
     const out = await this.run((app) => app.call(fn, args));
     if (ipKey && out && out.ok) this.budget(ipKey, 1, Infinity);   // นับเฉพาะที่ยื่นสำเร็จ
